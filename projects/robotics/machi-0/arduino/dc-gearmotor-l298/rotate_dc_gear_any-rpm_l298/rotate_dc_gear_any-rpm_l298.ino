@@ -18,7 +18,8 @@ const int IN2 = 9;   // L298 IN2
 // ----- Variables -----
 char inChar = 0;             // Serial character input
 bool commandSet = false;     // Track whether any command was activated
-const int speedMin = 255;
+const int speedMin = 200;
+const int rcThrottleDelay  = 1000; // ms
 
 void setup() {
   // Set motor control pins as output
@@ -63,6 +64,10 @@ void loop() {
       forward(speedMin);
       rcAction = true;
     }
+
+    //delay(rcThrottleDelay);
+    //stopMotor();
+    
 
     // if (ch1Value >= 1000 && ch1Value <= 1450) {
     //   doLeftTurn();
