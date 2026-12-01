@@ -1,17 +1,30 @@
 schema_version: 1
-title: Arduino Uno - HOOYIJ RDS51150 150KG servo
-subtitle: Hold D6 to move / D7 selects direction at press / D9 PWM / external 10-12.6 V / 0-270 degrees
+title: Arduino Mega 2560 - RDS51150 servo and AS5600 encoder
+subtitle: Hold D6 to move / D7 selects direction / D9 servo signal / D20 and D21 hardware I²C
 canvas: {width: 1380, height: 940}
 components:
-  uno:
-    label: Arduino Uno R3
+  mega:
+    label: Arduino Mega 2560
     detail: USB powered / INPUT_PULLUP
     bounds: [40, 120, 300, 300]
     pins:
       D9: {label: D9 / servo signal, position: [340, 220], side: right}
-      GND: {label: GND / logic reference, position: [340, 320], side: right}
+      SDA: {label: D20 / SDA, position: [340, 294], side: right}
+      SCL: {label: D21 / SCL, position: [340, 318], side: right}
+      five_volt: {label: 5V, position: [340, 342], side: right}
+      sensor_ground: {label: GND, position: [340, 366], side: right}
+      GND: {label: GND / logic reference, position: [340, 389], side: right}
       D6: {label: D6 / run, position: [100, 420], side: bottom}
       D7: {label: D7 / direction, position: [280, 420], side: bottom}
+  encoder:
+    label: AS5600 breakout
+    detail: 5 V-compatible power and I²C / address 0x36
+    bounds: [575, 226, 380, 160]
+    pins:
+      SDA: {label: SDA, position: [575, 294], side: left}
+      SCL: {label: SCL, position: [575, 318], side: left}
+      VCC: {label: VCC, position: [575, 342], side: left}
+      GND: {label: GND, position: [575, 366], side: left}
   servo:
     label: HOOYIJ RDS51150
     detail: 150KG / 270-degree position servo
@@ -27,7 +40,7 @@ components:
     pins:
       positive: {label: OUT+, position: [800, 550], side: right}
       negative: {label: OUT- / return, position: [800, 600], side: right}
-      logic_ground: {label: GND / Uno, position: [500, 580], side: left}
+      logic_ground: {label: GND / Mega, position: [500, 580], side: left}
       run_ground: {label: GND / D6, position: [700, 660], side: bottom}
       direction_ground: {label: GND / D7, position: [560, 660], side: bottom}
     internal_nets:
@@ -53,18 +66,22 @@ components:
       ground: {label: GND, position: [280, 740], side: bottom}
     action: Set before pressing D6; open increases target, closed to GND decreases it. A momentary button also works.
 connections:
-  - from: uno.D9
+  - {from: mega.SDA, to: encoder.SDA, color: blue, label: I²C data, label_position: [455, 289], route: [[340, 294], [575, 294]]}
+  - {from: mega.SCL, to: encoder.SCL, color: yellow, label: I²C clock, label_position: [455, 313], route: [[340, 318], [575, 318]]}
+  - {from: mega.five_volt, to: encoder.VCC, color: red, label: Sensor +5 V, label_position: [455, 337], route: [[340, 342], [575, 342]]}
+  - {from: mega.sensor_ground, to: encoder.GND, color: black, label: Sensor ground, label_position: [455, 361], route: [[340, 366], [575, 366]]}
+  - from: mega.D9
     to: servo.signal
     color: white
     label: WHITE / PWM signal / D9
     label_position: [670, 206]
     route: [[340, 220], [1000, 220]]
-  - from: uno.GND
+  - from: mega.GND
     to: supply.logic_ground
     color: black
     label: Common GND
-    label_position: [420, 306]
-    route: [[340, 320], [460, 320], [460, 580], [500, 580]]
+    label_position: [405, 384]
+    route: [[340, 389], [460, 389], [460, 580], [500, 580]]
   - from: supply.positive
     to: servo.positive
     color: red
@@ -77,14 +94,14 @@ connections:
     label: BLACK / ground return
     label_position: [960, 586]
     route: [[1220, 420], [1220, 600], [800, 600]]
-  - from: uno.D6
+  - from: mega.D6
     to: run_button.signal
     color: blue
     label: D6
     label_position: [120, 505]
     label_anchor: start
     route: [[100, 420], [100, 600]]
-  - from: uno.D7
+  - from: mega.D7
     to: direction_switch.signal
     color: yellow
     label: D7
@@ -104,8 +121,8 @@ connections:
     label_position: [410, 766]
     route: [[280, 740], [280, 780], [560, 780], [560, 660]]
 notes:
-  - External 10-12.6 V only; never use Uno 5V or direct 24 V. White signal, red positive, black ground; verify pinout before power.
-  - Obtain stall current to size supply, fuse and wiring. Keep servo power current out of Uno, USB and breadboard.
+  - Encoder wiring assumes a 5 V-compatible breakout. For a 3.3 V-only module use 3.3 V and an I²C level shifter. Never connect the encoder to 12 V.
+  - Servo power only from the external 10-12.6 V supply. Size supply, fuse and wiring for stall current; keep servo current out of the Mega, USB and breadboard.
   - Startup centers at 135 degrees; release D6 after 1 second to arm. Hold to move; release holds target, not an emergency stop.
 servo_profiles:
   RDS51150:
@@ -134,7 +151,7 @@ servo_profiles:
       wire_length_mm: 320
 software:
   active_servo_profile: RDS51150
-  sketch: 150kg-servo.ino
+  sketch: 15kg-servo.ino
   library: Arduino Servo
   signal_pin: D9
   run_pin: D6

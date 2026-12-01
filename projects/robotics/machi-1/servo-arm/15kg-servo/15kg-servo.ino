@@ -1,5 +1,8 @@
 #include <Servo.h>
+#include <Wire.h>
 
+// Arduino Mega 2560: Wire uses D20 (SDA) and D21 (SCL).
+const uint8_t as5600Address = 0x36;
 Servo myServo;
 const int servoPin = 9;
 const int buttonPinRun = 6;
@@ -46,8 +49,19 @@ void rotateServo(int direction, unsigned long elapsedMs) {
   myServo.writeMicroseconds(currentPulse);
 }
 
+bool as5600Detected() {
+  Wire.beginTransmission(as5600Address);
+  return Wire.endTransmission() == 0;
+}
+
 void setup() {
   Serial.begin(115200);
+  Wire.begin();
+#if defined(WIRE_HAS_TIMEOUT)
+  Wire.setWireTimeout(25000UL, true);
+#endif
+  Serial.println(as5600Detected() ? F("AS5600 detected.") :
+      F("AS5600 missing; controls remain available."));
   pinMode(buttonPinRun, INPUT_PULLUP);
   pinMode(buttonPinDirection, INPUT_PULLUP);
   myServo.writeMicroseconds(currentPulse);
