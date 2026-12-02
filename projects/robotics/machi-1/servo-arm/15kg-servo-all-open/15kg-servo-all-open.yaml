@@ -1,0 +1,38 @@
+schema_version: 1
+title: Mega 2560 — one-shot servo sweep
+subtitle: D35 commands 135° → 260° → 10° once per reset. No buttons or encoder are required.
+canvas: {width: 1100, height: 640}
+components:
+  mega:
+    label: Arduino Mega 2560
+    detail: USB power / serial at 115200 baud
+    bounds: [40, 125, 300, 180]
+    pins:
+      signal: {label: D35, side: right, position: [340, 220]}
+      ground: {label: GND, side: bottom, position: [180, 305]}
+  servo:
+    label: HOOYIJ RDS51150 servo
+    detail: External power / 270° position control
+    bounds: [695, 125, 360, 180]
+    pins:
+      signal: {label: Signal, side: left, position: [695, 220]}
+      positive: {label: V+, side: bottom, position: [760, 305]}
+      negative: {label: GND, side: bottom, position: [970, 305]}
+  supply:
+    label: External regulated 12 V supply
+    detail: Fused and switched / sized for servo stall current
+    bounds: [345, 395, 400, 130]
+    pins:
+      ground: {label: Common negative, side: left, position: [345, 487]}
+      positive: {label: OUT+, side: right, position: [745, 460]}
+      negative: {label: OUT−, side: right, position: [745, 502]}
+    internal_nets: {common_ground: [ground, negative]}
+connections:
+  - {from: mega.signal, to: servo.signal, color: white, label: White / PWM signal, label_position: [516, 207], route: [[340, 220], [695, 220]]}
+  - {from: mega.ground, to: supply.ground, color: black, label: Logic reference, label_position: [260, 474], route: [[180, 305], [180, 487], [345, 487]]}
+  - {from: supply.positive, to: servo.positive, color: red, label: Red / +12 V, label_position: [810, 378], route: [[745, 460], [760, 460], [760, 305]]}
+  - {from: supply.negative, to: servo.negative, color: black, label: Black / return, label_position: [874, 490], route: [[745, 502], [970, 502], [970, 305]]}
+notes:
+  - 12 V is for the specified 10–12.6 V RDS51150 only. For a different servo, use its rated voltage and verify the pinout.
+  - Never power this servo from Mega 5V or USB. Route servo current directly to the supply, not through the Mega or a breadboard.
+  - Reset starts motion automatically. Test unloaded with travel clear; the final 10° command holds torque rather than releasing it.

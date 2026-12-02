@@ -1,0 +1,45 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="640" viewBox="0 0 1100 640" role="img" aria-labelledby="title description">
+  <title id="title">Mega 2560 — one-shot servo sweep</title>
+  <desc id="description">D35 commands 135° → 260° → 10° once per reset. No buttons or encoder are required.</desc>
+  <rect width="1100" height="640" fill="#f2f6f7" />
+  <text x="40" y="45" font-size="26" text-anchor="start" font-weight="bold" font-family="sans-serif" fill="#18252b">Mega 2560 — one-shot servo sweep</text>
+  <text x="40" y="78" font-size="15" text-anchor="start" font-weight="normal" font-family="sans-serif" fill="#18252b">D35 commands 135° → 260° → 10° once per reset. No buttons or encoder are required.</text>
+  <rect x="40" y="125" width="300" height="180" rx="4" fill="white" stroke="#53656e" stroke-width="2" />
+  <text x="60" y="157" font-size="19" text-anchor="start" font-weight="bold" font-family="sans-serif" fill="#18252b">Arduino Mega 2560</text>
+  <text x="60" y="185" font-size="14" text-anchor="start" font-weight="normal" font-family="sans-serif" fill="#18252b">USB power / serial at 115200 baud</text>
+  <rect x="695" y="125" width="360" height="180" rx="4" fill="white" stroke="#53656e" stroke-width="2" />
+  <text x="715" y="157" font-size="19" text-anchor="start" font-weight="bold" font-family="sans-serif" fill="#18252b">HOOYIJ RDS51150 servo</text>
+  <text x="715" y="185" font-size="14" text-anchor="start" font-weight="normal" font-family="sans-serif" fill="#18252b">External power / 270° position control</text>
+  <rect x="345" y="395" width="400" height="130" rx="4" fill="white" stroke="#53656e" stroke-width="2" />
+  <text x="365" y="427" font-size="19" text-anchor="start" font-weight="bold" font-family="sans-serif" fill="#18252b">External regulated 12 V supply</text>
+  <text x="365" y="455" font-size="14" text-anchor="start" font-weight="normal" font-family="sans-serif" fill="#18252b">Fused and switched / sized for servo stall current</text>
+  <polyline points="340,220 695,220" fill="none" stroke="#53656e" stroke-width="7" />
+  <polyline points="340,220 695,220" fill="none" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" />
+  <text x="516" y="207" font-size="14" text-anchor="middle" font-weight="normal" font-family="sans-serif" fill="#18252b">White / PWM signal</text>
+  <polyline points="180,305 180,487 345,487" fill="none" stroke="#111111" stroke-width="3" stroke-linejoin="round" />
+  <text x="260" y="474" font-size="14" text-anchor="middle" font-weight="normal" font-family="sans-serif" fill="#18252b">Logic reference</text>
+  <polyline points="745,460 760,460 760,305" fill="none" stroke="#c52e3e" stroke-width="3" stroke-linejoin="round" />
+  <text x="810" y="378" font-size="14" text-anchor="middle" font-weight="normal" font-family="sans-serif" fill="#18252b">Red / +12 V</text>
+  <polyline points="745,502 970,502 970,305" fill="none" stroke="#111111" stroke-width="3" stroke-linejoin="round" />
+  <text x="874" y="490" font-size="14" text-anchor="middle" font-weight="normal" font-family="sans-serif" fill="#18252b">Black / return</text>
+  <circle cx="340" cy="220" r="5" fill="white" stroke="#18252b" stroke-width="2" />
+  <text x="326" y="225" font-size="14" text-anchor="end" font-weight="normal" font-family="sans-serif" fill="#18252b">D35</text>
+  <circle cx="180" cy="305" r="5" fill="white" stroke="#18252b" stroke-width="2" />
+  <text x="180" y="287" font-size="14" text-anchor="middle" font-weight="normal" font-family="sans-serif" fill="#18252b">GND</text>
+  <circle cx="695" cy="220" r="5" fill="white" stroke="#18252b" stroke-width="2" />
+  <text x="709" y="225" font-size="14" text-anchor="start" font-weight="normal" font-family="sans-serif" fill="#18252b">Signal</text>
+  <circle cx="760" cy="305" r="5" fill="white" stroke="#18252b" stroke-width="2" />
+  <text x="760" y="287" font-size="14" text-anchor="middle" font-weight="normal" font-family="sans-serif" fill="#18252b">V+</text>
+  <circle cx="970" cy="305" r="5" fill="white" stroke="#18252b" stroke-width="2" />
+  <text x="970" y="287" font-size="14" text-anchor="middle" font-weight="normal" font-family="sans-serif" fill="#18252b">GND</text>
+  <circle cx="345" cy="487" r="5" fill="white" stroke="#18252b" stroke-width="2" />
+  <text x="359" y="492" font-size="14" text-anchor="start" font-weight="normal" font-family="sans-serif" fill="#18252b">Common negative</text>
+  <circle cx="745" cy="460" r="5" fill="white" stroke="#18252b" stroke-width="2" />
+  <text x="731" y="465" font-size="14" text-anchor="end" font-weight="normal" font-family="sans-serif" fill="#18252b">OUT+</text>
+  <circle cx="745" cy="502" r="5" fill="white" stroke="#18252b" stroke-width="2" />
+  <text x="731" y="507" font-size="14" text-anchor="end" font-weight="normal" font-family="sans-serif" fill="#18252b">OUT−</text>
+  <text x="40" y="574" font-size="14" text-anchor="start" font-weight="normal" font-family="sans-serif" fill="#18252b">12 V is for the specified 10–12.6 V RDS51150 only. For a different servo, use its rated voltage and verify the pinout.</text>
+  <text x="40" y="598" font-size="14" text-anchor="start" font-weight="normal" font-family="sans-serif" fill="#18252b">Never power this servo from Mega 5V or USB. Route servo current directly to the supply, not through the Mega or a breadboard.</text>
+  <text x="40" y="622" font-size="14" text-anchor="start" font-weight="normal" font-family="sans-serif" fill="#18252b">Reset starts motion automatically. Test unloaded with travel clear; the final 10° command holds torque rather than releasing it.</text>
+</svg>
