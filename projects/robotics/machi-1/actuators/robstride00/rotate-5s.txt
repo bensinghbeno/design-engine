@@ -1,0 +1,17 @@
+RobStride 00: five-second unloaded rotation test
+
+Run from the machi-1 workspace root with pyserial installed. Secure the
+unloaded motor, keep the output clear and the power cutoff within reach,
+and close MotorStudio's serial port before running the command.
+
+python3 actuators/robstride00/control.py rotate --port /dev/ttyUSB0 --motor-id 127 --speed -0.2 --current 0.5 --acceleration 0.5 --seconds 5 --confirm-unloaded-rs00
+
+This commands motor ID 127 on /dev/ttyUSB0 at -0.2 rad/s with a 0.5 A
+current limit and a 0.5 rad/s² acceleration ramp. The five-second interval
+includes acceleration; setup and final deceleration take additional time.
+Use --speed 0.2 for the opposite direction. The sign alone does not tell
+you whether the motion appears clockwise from your viewing position.
+
+At completion, look for a final "Motor confirmed disabled." followed by
+"Command completed successfully." If Stop is not confirmed, use the
+hardware power cutoff rather than repeating the command.
