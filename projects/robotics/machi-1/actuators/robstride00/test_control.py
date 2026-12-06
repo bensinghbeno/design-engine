@@ -140,6 +140,22 @@ class ControlTests(unittest.TestCase):
         with self.assertRaises(TimeoutError):
             Link(port, 1, 253).receive(time.monotonic() - 1)
 
+    def test_setup_write_consumes_feedback_before_requesting_readback(self):
+        port = Mock(in_waiting=0)
+        port.read.side_effect = [packet(2, 253, 127, bytes(8)),
+                                 packet(17, 253, 127, struct.pack('<H2xf', 0x700A, 0.0))]
+        Link(port, 127, 253).checked_write(0x700A, 0.0)
+        self.assertEqual([c[0] for c in port.mock_calls if c[0] in ('write', 'read')],
+                         ['write', 'read', 'write', 'read'])
+
+    def test_setup_rejects_missing_or_running_feedback(self):
+        for reply in (TimeoutError('lost'), 2):
+            link = Link(Mock(), 127, 253)
+            with patch.object(link, 'feedback', side_effect=[reply]), patch.object(link, 'read') as read:
+                with self.assertRaises((TimeoutError, RuntimeError)):
+                    link.checked_write(0x700A, 0.0)
+                read.assert_not_called()
+
     def test_detect_only_reads(self):
         link = Mock()
         link.read.side_effect = [2, 48.0, 0.0, 0.0]

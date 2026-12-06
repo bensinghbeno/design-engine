@@ -119,6 +119,10 @@ class Link:
 
     def checked_write(self, index, value, form="f"):
         self.write(index, value, form)
+        # Setup writes are made while disabled. Consume their type-2 reply
+        # before send() resets the input buffer for the type-17 readback.
+        if self.feedback() != 0:
+            raise RuntimeError(f"Motor not disabled after setup write to 0x{index:04x}")
         actual = self.read(index, form)
         if not math.isclose(actual, value, rel_tol=1e-5, abs_tol=1e-6):
             raise RuntimeError(f"Register 0x{index:04x}: wrote {value}, read {actual}")
@@ -157,9 +161,9 @@ def detect(link):
     velocity = link.read(0x701B)
     if not all(math.isfinite(value) for value in (voltage, position, velocity)):
         raise RuntimeError("Invalid telemetry")
-        LOGGER.info(f"Motor ID {link.motor_id}: mode={mode}, bus={voltage:.2f} V, "
-          f"position={position:.3f} rad, velocity={velocity:.3f} rad/s")
-        LOGGER.info("Protocol response detected; this does not prove the motor model is RS00.")
+
+    LOGGER.info("Motor ID %d: mode=%d, bus=%.2f V, position=%.3f rad, velocity=%.3f rad/s",
+                link.motor_id, mode, voltage, position, velocity)
     return voltage
 
 
@@ -185,6 +189,8 @@ def rotate(link, speed, seconds, current, acceleration):
                 raise RuntimeError("Motor left running state")
             time.sleep(0.05)
         link.write(0x700A, 0.0)
+        if link.feedback() != 2:
+            raise RuntimeError("Motor left running state during deceleration")
         deadline = time.monotonic() + abs(speed) / acceleration + 1.0
         while time.monotonic() < deadline:
             velocity = link.read(0x701B)
