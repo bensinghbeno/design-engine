@@ -20,6 +20,8 @@ python3 actuators/robstride00/mega_pot_angle/bridge.py --pot-port /dev/ttyACM0 -
 
 Default knob travel is **0–270°**, relative to the bench orientation at startup, not absolute encoder zero. A1 = 0 requests −135° from startup; the center band requests the startup position (135° on the knob scale); A1 = 1023 requests +135°. Ensure clearance on both sides before arming. `--span-deg 15` restores the previous 30° total sweep.
 
-`--speed-rpm` sets the tracking speed cap from 0 to 20 RPM (default about 1.91 RPM). For example, use `--speed-rpm 4`. With live tracking selected, 0 requests a confirmed Stop and exits without enabling. Current limit remains 0.5 A and acceleration 0.5 rad/s². Actual speed may be below the cap on short moves as the controller slows near the target. Within 1° it requests zero speed but stays enabled to track further changes.
+The bridge derives commanded speed from remaining angle and braking distance, without a separate RPM setting. The current limit remains 0.5 A. Within 1° the bridge requests zero speed but stays enabled to track further changes.
+
+`--accel-rad-s2` accepts positive shaft accelerations up to and including 140 rad/s²; the default is 1 rad/s². Alternatively, specify a tangential limit and measurement radius, e.g. `--accel-m-s2 0.4 --radius-m 0.2` (2 rad/s²). Tangential mode retains its 20 m/s² input limit and 20 rad/s² shaft cap. These are commanded ramps, not measured acceleration. Higher settings have not been hardware validated. The braking calculation does not assume stronger measured braking at higher settings.
 
 Ctrl+C, missing or invalid samples, loss of motor feedback, or a limit trip ends tracking and attempts Stop. Stop releases torque. If Stop isn't confirmed, use the hardware cutoff. Restart intentionally with the knob centered; there is no automatic re-arm.

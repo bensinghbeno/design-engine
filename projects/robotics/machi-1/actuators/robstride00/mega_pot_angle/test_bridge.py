@@ -5,6 +5,34 @@ import bridge
 
 
 class BridgeTests(unittest.TestCase):
+    def test_moving_knob_and_endpoint_braking(self):
+        for direction in (-1, 1):
+            error = direction * .1
+            base = bridge.tracking_velocity(error)
+            command = bridge.moving_command(error, 0., 2., direction, 1.)
+            self.assertGreater(direction * command, abs(base))
+            self.assertEqual(bridge.moving_command(error, 0., 2., 0., 1.), base)
+            self.assertEqual(bridge.moving_command(error, direction * 2., 2., direction, 1.), 0.)
+
+    def test_acceleration_units_and_bounds(self):
+        self.assertEqual(bridge.acceleration_limit(), 1)
+        self.assertEqual(bridge.acceleration_limit(angular=20), 20)
+        self.assertEqual(bridge.acceleration_limit(angular=140), 140)
+        self.assertEqual(bridge.acceleration_limit(linear=1, radius=.25), 4)
+        self.assertEqual(bridge.acceleration_limit(linear=20, radius=.25), 20)
+        for kwargs in [dict(angular=140.01), dict(angular=float('nan')), dict(linear=20),
+                       dict(linear=21, radius=1), dict(linear=1, radius=0), dict(radius=1)]:
+            with self.assertRaises(ValueError):
+                bridge.acceleration_limit(**kwargs)
+
+    def test_immediate_cap_braking_and_deadband(self):
+        for direction in (-1, 1):
+            self.assertAlmostEqual(bridge.tracking_velocity(direction * 500) * 60 / bridge.math.tau, direction * 150)
+            far = direction * bridge.tracking_velocity(direction * .3)
+            near = direction * bridge.tracking_velocity(direction * .05)
+            self.assertTrue(0 < near < far)
+            self.assertEqual(bridge.tracking_velocity(direction * bridge.ANGLE_TOL), 0)
+
     def test_wait_for_five_consecutive_center_samples(self):
         readings = [200, 560, 560, 576, 545, 560, 570, 560, 575]
         with patch('bridge.sample', side_effect=readings) as sample, patch('bridge.time.sleep'), patch('builtins.print') as output:
@@ -12,19 +40,6 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(sample.call_count, len(readings))
         self.assertIn('stable 0/5', output.call_args_list[3].args[0])
         self.assertIn('stable 5/5', output.call_args_list[-2].args[0])
-
-    def test_tracking_speed_rpm(self):
-        for rpm, expected in [(0, 0), (bridge.DEFAULT_RPM, .2), (10, 1.04719755), (20, 2.09439510)]:
-            self.assertAlmostEqual(bridge.speed_limit(rpm), expected)
-        for invalid in [-.01, 20.01, float('nan'), float('inf')]:
-            with self.assertRaises(ValueError):
-                bridge.speed_limit(invalid)
-
-    def test_zero_rpm_never_enables(self):
-        link = Mock()
-        bridge.follow(Mock(), link, 135, 0)
-        link.stop.assert_called_once_with()
-        link.send.assert_not_called()
 
     def test_mapping(self):
         self.assertEqual([135 + bridge.offset(x, 135) for x in (0, 545, 560, 575, 1023)],
@@ -51,8 +66,15 @@ class BridgeTests(unittest.TestCase):
             link.read.side_effect = lambda reg: 48 if reg == 0x701C else 0
             link.feedback.return_value = 2
             with patch('bridge.sample', side_effect=samples), patch('bridge.time.sleep'), self.assertRaises((RuntimeError, TimeoutError)):
-                bridge.follow(Mock(), link, 15)
+                trace = Mock()
+                bridge.follow(Mock(), link, 15, trace=trace)
             self.assertEqual(link.send.called, armed)
             self.assertEqual(link.stop.call_count, 2)
             if armed:
-                link.write.assert_called_once_with(0x700A, .2)
+                expected = bridge.tracking_velocity(bridge.math.radians(15))
+                link.write.assert_called_once_with(0x700A, expected)
+                trace.writerow.assert_called_once()
+                row = trace.writerow.call_args.args[0]
+                self.assertEqual(len(row), len(bridge.TRACE_FIELDS))
+                self.assertEqual(list(row[:7]), sorted(row[:7]))
+                self.assertEqual(row[7:], (1023, 15, 0, 0, expected, 1))
