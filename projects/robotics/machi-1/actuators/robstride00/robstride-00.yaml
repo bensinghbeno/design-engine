@@ -6,11 +6,14 @@ motor:
   rated_voltage_v: 48
   published_supply_range_v: [24, 60]
   connector_pin_numbers: null
-  wire_colors: null
+  wire_colors:
+    CAN_H: red
+    CAN_L: black
 debugger:
-  model: RobStride USB-C CAN adapter, SKU 100012096, CH340/GD32
-  switch_1: OFF for normal operation; ON enters bootloader
-  switch_2: ON adds 120-ohm termination; avoid duplicate endpoint termination
+  model: Robstride CAN Adapter Module
+  hardware: SKU 100012096, CH340/GD32
+  switch_1: "OFF" # Normal operation
+  switch_2: "ON"  # 120-ohm termination at the adapter end
   required_function: USB to CAN interface compatible with this motor revision
   warning: A USB UART or SWD debugger is not a substitute for a CAN interface
   isolated: null
@@ -35,10 +38,9 @@ connections:
     to: motor.CAN_H
   - from: debugger.CAN_L
     to: motor.CAN_L
-conditional_connections:
-  - connection: debugger.CAN_reference_ground to motor.signal_reference
-    condition: Only as specified by both hardware manuals; preserve interface isolation
-    warning: Do not assume USB ground, chassis, signal ground and power negative are interchangeable
+  - from: debugger.GND
+    to: external_DC_supply.negative
+    note: Common GND with motor.power_negative on this bench; the black CAN_L wire is not GND
 termination:
   topology: Short twisted-pair CAN_H and CAN_L bus
   standard_bus_ends_ohms: 120
