@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="700" viewBox="0 0 1100 700" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="970" viewBox="0 0 1100 970" role="img" aria-labelledby="title desc">
   <title id="title">RobStride 00 single-motor bench connections</title>
   <desc id="desc">Bench harness: red CANH and black CANL connect the Robstride CAN Adapter Module to the motor. Adapter GND, external DC negative and motor power negative share one net. DC positive goes through a fuse and disconnect. Switch 1 OFF, switch 2 ON.</desc>
   <style>
@@ -9,7 +9,7 @@
     .box { fill: #fff; stroke: #53616c; stroke-width: 2; }
     .wire { fill: none; stroke-width: 4; }
   </style>
-  <rect width="1100" height="700" fill="#f4f7f8"/>
+  <rect width="1100" height="970" fill="#f4f7f8"/>
   <text x="35" y="48" class="heading">RobStride 00 | CAN Detection Test</text>
   <text x="35" y="79">Bench harness: CANH = red, CANL = black. Signal diagram, not a connector pinout.</text>
   <rect x="35" y="130" width="190" height="140" rx="6" class="box"/>
@@ -55,4 +55,24 @@
   <text x="35" y="594">Disconnect motor power AND USB before checking wiring or termination.</text>
   <text x="35" y="622">Bus settings or termination can also prevent detection. Never swap motor power polarity.</text>
   <text x="35" y="650">*Verify power polarity. The thin black wire is CANL, not GND.</text>
+  <g aria-label="Second USB port on the same computer powers the Mega. Potentiometer outer terminals connect to 5V and GND; wiper connects to A1.">
+    <path d="M35 677 H1065" stroke="#a2afb8"/>
+    <text x="35" y="715" class="heading">Knob input | separate USB connection</text>
+    <rect x="35" y="740" width="210" height="135" rx="6" class="box"/>
+    <text x="55" y="775" class="label">Same computer</text>
+    <text x="55" y="817">Second USB port</text>
+    <path d="M245 815 H385" class="wire" stroke="#626e78"/>
+    <text x="255" y="800" class="small">Power + serial</text>
+    <rect x="385" y="740" width="265" height="155" rx="6" class="box"/>
+    <text x="405" y="772" class="label">Arduino Mega 2560</text>
+    <text x="405" y="820">USB</text>
+    <text x="595" y="805">5V</text><text x="595" y="840">A1</text><text x="595" y="875">GND</text>
+    <path d="M650 800 H820" class="wire" stroke="#bf3333"/>
+    <path d="M650 835 H820" class="wire" stroke="#087c96"/>
+    <path d="M650 870 H820" class="wire" stroke="#303840"/>
+    <rect x="820" y="740" width="245" height="155" rx="6" class="box"/>
+    <text x="840" y="772" class="label">10 kΩ linear pot</text>
+    <text x="840" y="805">Outer terminal 1</text><text x="840" y="840">Wiper</text><text x="840" y="875">Outer terminal 2</text>
+    <text x="35" y="936">No direct wiring from the Mega to CAN or motor power. Swap only the outer pot leads to reverse direction.</text>
+  </g>
 </svg>

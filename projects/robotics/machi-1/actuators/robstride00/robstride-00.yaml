@@ -26,9 +26,25 @@ communication:
   adapter_frame_trailer_hex: "0D 0A"
   motor_id: null
   note: Confirm CAN 2.0 or CAN FD and firmware protocol from the matching manual
+mega:
+  model: Arduino Mega 2560
+  power: USB from computer
+  serial_baud: 115200
+potentiometer:
+  type: Linear 10 kΩ
+  note: Swap only the two outer connections to reverse knob direction; keep the wiper on A1
 connections:
   - from: computer.USB
     to: debugger.USB
+  - from: computer.second_USB
+    to: mega.USB
+    note: Separate USB cable for power and serial; no direct Mega connection to CAN or motor supply
+  - from: mega.5V
+    to: potentiometer.outer_1
+  - from: potentiometer.wiper
+    to: mega.A1
+  - from: mega.GND
+    to: potentiometer.outer_2
   - from: external_DC_supply.positive
     via: Appropriately rated fuse and accessible DC power disconnect
     to: motor.power_positive
