@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="280mm" height="185mm" viewBox="0 0 1120 740" role="img" aria-labelledby="title desc">
+  <title id="title">Rig 2 — rubberwood arm links</title>
+  <desc id="desc">Cut one upper arm 270 by 35 by 35 mm and one forearm 300 by 35 by 35 mm. Bracket positions shown for layout only, not a drill template.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 8 4 0 8Z" fill="#146575"/></marker>
+    <style>
+      text{font-family:DejaVu Sans,Arial,sans-serif;fill:#192d35}.title{font-size:30px;font-weight:bold}.label{font-size:19px;font-weight:bold}.note{font-size:15px}.dim{font-size:16px;fill:#146575;text-anchor:middle}.part{fill:#fff6e3;stroke:#253e46;stroke-width:2}.ext,.line{stroke:#146575;fill:none}.line{marker-start:url(#arrow);marker-end:url(#arrow)}.cross{stroke:#146575;fill:none;stroke-width:1.2}.rule{stroke:#bbcace}
+    </style>
+    <g id="mark" class="cross"><circle r="3"/><path d="M-7 0H7 M0 -7V7"/></g>
+    <g id="pattern"><use href="#mark" x="-17" y="-17"/><use href="#mark" x="17" y="-17"/><use href="#mark" x="-17" y="17"/><use href="#mark" x="17" y="17"/></g>
+  </defs>
+  <rect width="1120" height="740" fill="white"/><rect x="16" y="16" width="1088" height="708" fill="none" stroke="#253e46"/>
+  <text x="44" y="66" class="title">RIG 2 / RUBBERWOOD ARM LINKS</text><text x="44" y="94" class="note">CUTTING &amp; LAYOUT DRAWING  •  Finished dimensions in millimetres  •  Face and end views at 1:2</text>
+  <path class="rule" d="M44 112H1076 M818 128V490 M44 501H1076"/>
+  <text x="65" y="151" class="label">A   UPPER ARM</text><text x="65" y="177" class="note">Qty 1  /  elbow bracket face</text>
+  <rect x="146" y="217" width="540" height="70" class="part"/><use href="#pattern" x="634" y="252"/>
+  <path class="ext" d="M146 210V188 M686 210V188"/><path class="line" d="M146 196H686"/><text x="416" y="188" class="dim">270</text>
+  <path class="ext" d="M139 217H98 M139 287H98"/><path class="line" d="M105 217V287"/><text class="dim" transform="translate(96 252) rotate(-90)">35</text>
+  <text x="65" y="340" class="label">B   FOREARM</text><text x="65" y="366" class="note">Qty 1  /  wrist bracket face</text>
+  <rect x="146" y="406" width="600" height="70" class="part"/><use href="#pattern" x="694" y="441"/>
+  <path class="ext" d="M146 400V377 M746 400V377"/><path class="line" d="M146 385H746"/><text x="446" y="377" class="dim">300</text>
+  <path class="ext" d="M139 406H98 M139 476H98"/><path class="line" d="M105 406V476"/><text class="dim" transform="translate(96 441) rotate(-90)">35</text>
+  <text x="849" y="151" class="label">END VIEW</text><text x="849" y="177" class="note">Both parts</text>
+  <rect x="900" y="237" width="70" height="70" class="part"/><path class="ext" d="M900 230V205 M970 230V205 M977 237H1009 M977 307H1009"/>
+  <path class="line" d="M900 212H970 M1001 237V307"/><text x="935" y="204" class="dim">35</text><text class="dim" transform="translate(1021 272) rotate(-90)">35</text>
+  <text x="849" y="360" class="note">Square-cut both ends.</text><text x="849" y="385" class="note">Run grain along length.</text>
+  <text x="65" y="540" class="label">BRACKET CENTERS  /  BOTH PARTS</text>
+  <text x="65" y="570" class="note">Right end is the bracket end. With the 52 mm bracket flush to this end and centered across the face:</text>
+  <text x="65" y="597" class="note">• Along the grain: mark rows 17.5 and 34.5 mm from the right end.</text>
+  <text x="65" y="622" class="note">• Across the grain: mark columns 9 and 26 mm from the same side. Pattern: 17 × 17 mm, center to center.</text>
+  <text x="65" y="651" class="note">Crosshairs are layout marks only. Transfer from the actual bracket; drill size and depth depend on the fastener.</text>
+  <path class="rule" d="M44 674H1076"/><text x="65" y="704" class="note">Stock cutting plan only — opposite-end attachments not specified. Use written dimensions; do not scale to drill.</text>
+</svg>

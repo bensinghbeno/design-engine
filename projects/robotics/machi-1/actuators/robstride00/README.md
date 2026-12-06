@@ -50,6 +50,16 @@ Motor detection and velocity-mode rotation have been exercised on the connected 
 
 ## Python CLI
 
+### Quick connection check (no motion)
+
+From the workspace root with pyserial installed:
+
+```bash
+python3 actuators/robstride00/connection_status.py
+```
+
+The script opens the single matching CH340 USB serial port and reads the mode register at motor ID 127, then 1 if the first times out. Opening a port confirms serial access, not the adapter model or CAN connection. A matching motor reply confirms CAN communication. Use `--port /dev/ttyUSB0` to select a known adapter or `--motor-id N` to check a specific address. Exit codes: 0 = register read succeeded, 1 = no matching reply or motor reported an error, 2 = port selection/access or setup error. Close MotorStudio before checking.
+
 Run these commands from the workspace root in your chosen Python environment:
 
 ```bash

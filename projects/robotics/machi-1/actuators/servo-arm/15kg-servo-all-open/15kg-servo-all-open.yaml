@@ -1,6 +1,6 @@
 schema_version: 1
-title: Mega 2560 — one-shot servo sweep
-subtitle: D35 commands 135° → 260° → 10° once per reset. No buttons or encoder are required.
+title: Mega 2560 — startup sweep and potentiometer position control
+subtitle: D35 commands 135° → 260° → 10° once per reset. After a 1 s pause at 10°, the servo follows the A1 knob.
 canvas: {width: 1100, height: 640}
 components:
   mega:
@@ -9,7 +9,19 @@ components:
     bounds: [40, 125, 300, 180]
     pins:
       signal: {label: D35, side: right, position: [340, 220]}
+      vcc: {label: 5V, side: right, position: [340, 250]}
+      analog: {label: A1, side: right, position: [340, 275]}
+      pot_ground: {label: GND, side: right, position: [340, 297]}
       ground: {label: GND, side: bottom, position: [180, 305]}
+  pot:
+    label: 10 kΩ linear pot
+    detail: Knob position
+    bounds: [455, 232, 225, 146]
+    header_offset: 106
+    pins:
+      high: {label: Outer / high, side: left, position: [455, 250]}
+      wiper: {label: Wiper, side: left, position: [455, 275]}
+      low: {label: Outer / low, side: left, position: [455, 297]}
   servo:
     label: HOOYIJ RDS51150 servo
     detail: External power / 270° position control
@@ -28,6 +40,9 @@ components:
       negative: {label: OUT−, side: right, position: [745, 502]}
     internal_nets: {common_ground: [ground, negative]}
 connections:
+  - {from: mega.vcc, to: pot.high, color: red, label: 5 V, label_position: [395, 245], route: [[340, 250], [455, 250]]}
+  - {from: mega.analog, to: pot.wiper, color: blue, label: Analog, label_position: [395, 270], route: [[340, 275], [455, 275]]}
+  - {from: mega.pot_ground, to: pot.low, color: black, label: Ground, label_position: [395, 292], route: [[340, 297], [455, 297]]}
   - {from: mega.signal, to: servo.signal, color: white, label: White / PWM signal, label_position: [516, 207], route: [[340, 220], [695, 220]]}
   - {from: mega.ground, to: supply.ground, color: black, label: Logic reference, label_position: [260, 474], route: [[180, 305], [180, 487], [345, 487]]}
   - {from: supply.positive, to: servo.positive, color: red, label: Red / +12 V, label_position: [810, 378], route: [[745, 460], [760, 460], [760, 305]]}
@@ -35,4 +50,4 @@ connections:
 notes:
   - 12 V is for the specified 10–12.6 V RDS51150 only. For a different servo, use its rated voltage and verify the pinout.
   - Never power this servo from Mega 5V or USB. Route servo current directly to the supply, not through the Mega or a breadboard.
-  - Reset starts motion automatically. Test unloaded with travel clear; the final 10° command holds torque rather than releasing it.
+  - Reset starts the sweep automatically. Wire the pot before power; use Mega 5V only for the pot. Test unloaded with travel clear.

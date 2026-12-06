@@ -18,6 +18,7 @@ exec docker run --rm --name robstride00-motorstudio \
     --hostname "$(hostname)" --network none --cap-drop ALL \
     --security-opt no-new-privileges --device "$device:$device" \
     -e "DISPLAY=$DISPLAY" -e XAUTHORITY=/tmp/motorstudio.xauth \
+    -e QT_XCB_NO_MITSHM=1 -e LIBGL_ALWAYS_SOFTWARE=1 \
     --mount "type=bind,src=$authority,dst=/tmp/motorstudio.xauth,readonly" \
     --mount type=bind,src=/tmp/.X11-unix,dst=/tmp/.X11-unix,readonly \
     --mount "type=bind,src=$app,dst=/opt/motorstudio,readonly" \

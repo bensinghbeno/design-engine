@@ -1,0 +1,14 @@
+Rotate:
+
+cd ~/dev/design-engine/projects/robotics/machi-1
+
+Clockwise:
+python3 actuators/robstride00/control.py rotate --port /dev/ttyUSB0 --motor-id 127 --speed -0.2 --current 0.5 --acceleration 0.5 --seconds 5 --confirm-unloaded-rs00
+
+Anti-clockwise:
+python3 actuators/robstride00/control.py rotate --port /dev/ttyUSB0 --motor-id 127 --speed 0.2 --current 0.5 --acceleration 0.5 --seconds 5 --confirm-unloaded-rs00
+
+
+Tracking:
+
+anafi@CND2214502:~/dev/design-engine/projects/robotics/machi-1/actuators/robstride00/mega_pot_angle$ python3 bridge.py --pot-port /dev/ttyACM0 --motor-port /dev/ttyUSB0 --motor-id 127 --accel-rad-s2 100 --confirm-unloaded-rs00
