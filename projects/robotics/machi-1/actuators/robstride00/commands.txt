@@ -1,3 +1,10 @@
+Test Connection:
+
+python3 actuators/robstride00/connection_status.py --motor-id={0..252}
+python3 actuators/robstride00/connection_status.py --motor-id 127
+
+
+
 Rotate:
 
 cd ~/dev/design-engine/projects/robotics/machi-1
@@ -12,3 +19,6 @@ python3 actuators/robstride00/control.py rotate --port /dev/ttyUSB0 --motor-id 1
 Tracking:
 
 anafi@CND2214502:~/dev/design-engine/projects/robotics/machi-1/actuators/robstride00/mega_pot_angle$ python3 bridge.py --pot-port /dev/ttyACM0 --motor-port /dev/ttyUSB0 --motor-id 127 --accel-rad-s2 100 --confirm-unloaded-rs00
+
+Hi-Torque Tracking:
+python3 bridge.py --pot-port /dev/ttyACM0 --motor-port /dev/ttyUSB0 --motor-id 127 --current 3.0 --accel-rad-s2 100 --confirm-secured-load-rs00

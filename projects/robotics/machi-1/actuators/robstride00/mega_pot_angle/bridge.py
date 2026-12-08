@@ -100,7 +100,15 @@ TRACE_FIELDS = ('loop_start_ms', 'feedback_received_ms', 'encoder_received_ms', 
                 'encoder_offset_deg', 'measured_rad_s', 'command_rad_s', 'accel_rad_s2')
 
 
-def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2):
+def check_current(current, secured):
+    if not 0 < current <= 8:
+        raise ValueError('Motor current limit must be >0 and <=8 A')
+    if current > 1 and not secured:
+        raise ValueError('Above 1 A requires --confirm-secured-load-rs00')
+
+
+def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secured=False):
+    check_current(current, secured)
     accel = acceleration_limit(angular=accel)
     # Fault threshold, not a command clamp: bound any plausible speed for
     # the full configured sweep including the existing 3-degree travel margin.
@@ -110,7 +118,7 @@ def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2):
         origin = position(link)
         if not 24 <= link.read(0x701C) <= 60:
             raise RuntimeError('Bus voltage outside RS00 range')
-        for reg, value, fmt in [(0x7005, 2, 'B'), (0x700A, 0., 'f'), (0x7018, .5, 'f'),
+        for reg, value, fmt in [(0x7005, 2, 'B'), (0x700A, 0., 'f'), (0x7018, current, 'f'),
                                 (0x7022, accel, 'f'), (0x7028, 10000, 'I')]:
             link.checked_write(reg, value, fmt)
         if any(offset(sample(pot), span) != 0 for _ in range(5)):
@@ -184,9 +192,13 @@ def main():
     group.add_argument('--accel-m-s2', type=float, help='Tangential acceleration limit (>0..20 m/s²); requires --radius-m')
     p.add_argument('--radius-m', type=float, help='Distance from output axis in meters for the tangential limit')
     p.add_argument('--span-deg', type=float, default=135, help='Travel either side of startup angle (1..135; default: 135 for 270 degrees total)')
-    p.add_argument('--confirm-unloaded-rs00', action='store_true', help='Enable live tracking instead of preview')
+    p.add_argument('--current', type=float, default=.5, metavar='AMPS', help='Motor current ceiling (>0..8 A; default 0.5 A; not a continuous rating)')
+    arm = p.add_mutually_exclusive_group()
+    arm.add_argument('--confirm-unloaded-rs00', action='store_true', help='Enable unloaded tracking (up to 1 A)')
+    arm.add_argument('--confirm-secured-load-rs00', action='store_true', help='Enable tracking with a guarded, secured load; required above 1 A')
     args = p.parse_args()
     try:
+        check_current(args.current, args.confirm_secured_load_rs00)
         accel = acceleration_limit(args.accel_rad_s2, args.accel_m_s2, args.radius_m)
     except ValueError as exc:
         p.error(str(exc))
@@ -198,7 +210,7 @@ def main():
         with serial.Serial(args.pot_port, 115200, timeout=.15, write_timeout=.1, exclusive=True) as pot:
             time.sleep(2)  # Opening the Mega USB serial port normally resets the board.
             pot.reset_input_buffer()
-            if not args.confirm_unloaded_rs00:
+            if not (args.confirm_unloaded_rs00 or args.confirm_secured_load_rs00):
                 while True:
                     raw = sample(pot)
                     delta = offset(raw, args.span_deg)
@@ -213,8 +225,12 @@ def main():
                     trace = csv.writer(stream)
                     trace.writerow(TRACE_FIELDS)
                     print(f'Pot latency log: {path}', flush=True)
-                    print(f'Effective shaft acceleration limit: {accel:g} rad/s²', flush=True)
-                    follow(pot, Link(motor, args.motor_id, 253), args.span_deg, trace=trace, accel=accel)
+                    print(f'Acceleration: {accel:g} rad/s²; current ceiling: {args.current:g} A', flush=True)
+                    follow(
+                        pot, Link(motor, args.motor_id, 253), args.span_deg,
+                        trace=trace, accel=accel, current=args.current,
+                        secured=args.confirm_secured_load_rs00,
+                    )
     except KeyboardInterrupt:
         return
     except (OSError, RuntimeError, ValueError) as exc:

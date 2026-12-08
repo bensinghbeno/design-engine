@@ -5,6 +5,13 @@ import bridge
 
 
 class BridgeTests(unittest.TestCase):
+    def test_current_bounds(self):
+        bridge.check_current(8, True)
+        bridge.check_current(1, False)
+        for amps, secured in [(1.01, False), (8.01, True), (0, True), (-1, True), (float('nan'), True), (float('inf'), True)]:
+            with self.assertRaises(ValueError):
+                bridge.check_current(amps, secured)
+
     def test_moving_knob_and_endpoint_braking(self):
         for direction in (-1, 1):
             error = direction * .1
@@ -67,7 +74,8 @@ class BridgeTests(unittest.TestCase):
             link.feedback.return_value = 2
             with patch('bridge.sample', side_effect=samples), patch('bridge.time.sleep'), self.assertRaises((RuntimeError, TimeoutError)):
                 trace = Mock()
-                bridge.follow(Mock(), link, 15, trace=trace)
+                bridge.follow(Mock(), link, 15, trace=trace, current=2, secured=True)
+            link.checked_write.assert_any_call(0x7018, 2, 'f')
             self.assertEqual(link.send.called, armed)
             self.assertEqual(link.stop.call_count, 2)
             if armed:

@@ -20,7 +20,7 @@ python3 actuators/robstride00/mega_pot_angle/bridge.py --pot-port /dev/ttyACM0 -
 
 Default knob travel is **0–270°**, relative to the bench orientation at startup, not absolute encoder zero. A1 = 0 requests −135° from startup; the center band requests the startup position (135° on the knob scale); A1 = 1023 requests +135°. Ensure clearance on both sides before arming. `--span-deg 15` restores the previous 30° total sweep.
 
-The bridge derives commanded speed from remaining angle and braking distance, without a separate RPM setting. The current limit remains 0.5 A. Within 1° the bridge requests zero speed but stays enabled to track further changes.
+The bridge derives commanded speed from knob motion, remaining angle and braking distance. Within 1° it requests zero speed but stays enabled. `--current AMPS` sets the motor current ceiling (default 0.5 A; positive values through 8 A). For a load-cell test use `--confirm-secured-load-rs00` instead of `--confirm-unloaded-rs00`; this is mandatory above 1 A. Bolt the motor to a guarded fixture, keep hands clear, and start at low current. The 8 A software ceiling is not a continuous or stall rating. The current limit is written and verified before enabling.
 
 `--accel-rad-s2` accepts positive shaft accelerations up to and including 140 rad/s²; the default is 1 rad/s². Alternatively, specify a tangential limit and measurement radius, e.g. `--accel-m-s2 0.4 --radius-m 0.2` (2 rad/s²). Tangential mode retains its 20 m/s² input limit and 20 rad/s² shaft cap. These are commanded ramps, not measured acceleration. Higher settings have not been hardware validated. The braking calculation does not assume stronger measured braking at higher settings.
 
