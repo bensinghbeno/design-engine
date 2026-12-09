@@ -1,0 +1,3 @@
+[submodule "projects/ai/stt/nerd-dictation"]
+	path = projects/ai/stt/nerd-dictation
+	url = https://github.com/ideasman42/nerd-dictation.git
