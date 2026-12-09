@@ -1,6 +1,6 @@
 schema_version: 1
-title: Mega 2560 — startup sweep and potentiometer position control
-subtitle: D35 commands 135° → 260° → 10° once per reset. After a 1 s pause at 10°, the servo follows the A1 knob.
+title: Mega 2560 — center on reset and potentiometer position control
+subtitle: D35 commands 135° on reset. Center the A0 knob to enable control from 30° to 250°.
 canvas: {width: 1100, height: 640}
 components:
   mega:
@@ -10,7 +10,7 @@ components:
     pins:
       signal: {label: D35, side: right, position: [340, 220]}
       vcc: {label: 5V, side: right, position: [340, 250]}
-      analog: {label: A1, side: right, position: [340, 275]}
+      analog: {label: A0, side: right, position: [340, 275]}
       pot_ground: {label: GND, side: right, position: [340, 297]}
       ground: {label: GND, side: bottom, position: [180, 305]}
   pot:
@@ -50,4 +50,4 @@ connections:
 notes:
   - 12 V is for the specified 10–12.6 V RDS51150 only. For a different servo, use its rated voltage and verify the pinout.
   - Never power this servo from Mega 5V or USB. Route servo current directly to the supply, not through the Mega or a breadboard.
-  - Reset starts the sweep automatically. Wire the pot before power; use Mega 5V only for the pot. Test unloaded with travel clear.
+  - Reset commands center automatically. Wire the pot before power; use Mega 5V only for the pot. Test unloaded with travel clear.
