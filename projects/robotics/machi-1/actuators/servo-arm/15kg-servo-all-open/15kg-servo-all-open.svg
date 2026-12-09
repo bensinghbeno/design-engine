@@ -1,10 +1,10 @@
 <?xml version='1.0' encoding='utf-8'?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1100" height="640" viewBox="0 0 1100 640" role="img" aria-labelledby="title description">
   <title id="title">Mega 2560 — center on reset and potentiometer position control</title>
-  <desc id="description">D35 commands 135° on reset. Center the A0 knob to enable control from 30° to 250°.</desc>
+  <desc id="description">D35 holds 120° until pickup near A0=240. A0 readings 0, 240 and 390 command 167°, 120° and 55° respectively.</desc>
   <rect width="1100" height="640" fill="#f2f6f7" />
   <text x="40" y="45" font-size="26" text-anchor="start" font-weight="bold" font-family="sans-serif" fill="#18252b">Mega 2560 — center on reset and potentiometer position control</text>
-  <text x="40" y="78" font-size="15" text-anchor="start" font-weight="normal" font-family="sans-serif" fill="#18252b">D35 commands 135° on reset. Center the A0 knob to enable control from 30° to 250°.</text>
+  <text x="40" y="78" font-size="15" text-anchor="start" font-weight="normal" font-family="sans-serif" fill="#18252b">D35 holds 120° until pickup near A0=240. A0 readings 0, 240 and 390 command 167°, 120° and 55° respectively.</text>
   <rect x="40" y="125" width="300" height="180" rx="4" fill="white" stroke="#53656e" stroke-width="2" />
   <text x="60" y="157" font-size="19" text-anchor="start" font-weight="bold" font-family="sans-serif" fill="#18252b">Arduino Mega 2560</text>
   <text x="60" y="185" font-size="14" text-anchor="start" font-weight="normal" font-family="sans-serif" fill="#18252b">USB power / serial at 115200 baud</text>

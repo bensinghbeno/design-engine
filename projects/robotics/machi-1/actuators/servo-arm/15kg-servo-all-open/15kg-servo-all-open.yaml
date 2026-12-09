@@ -1,6 +1,6 @@
 schema_version: 1
 title: Mega 2560 — center on reset and potentiometer position control
-subtitle: D35 commands 135° on reset. Center the A0 knob to enable control from 30° to 250°.
+subtitle: D35 holds 120° until pickup near A0=240. A0 readings 0, 240 and 390 command 167°, 120° and 55° respectively.
 canvas: {width: 1100, height: 640}
 components:
   mega:
