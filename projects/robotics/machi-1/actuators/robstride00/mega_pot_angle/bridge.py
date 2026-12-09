@@ -107,7 +107,7 @@ def check_current(current, secured):
         raise ValueError('Above 1 A requires --confirm-secured-load-rs00')
 
 
-def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secured=False):
+def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secured=False, reverse=False):
     check_current(current, secured)
     accel = acceleration_limit(angular=accel)
     # Fault threshold, not a command clamp: bound any plausible speed for
@@ -149,7 +149,7 @@ def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secur
             pot_request = stamp()
             raw = sample(pot)
             pot_received = stamp()
-            target = offset(raw, span)
+            target = offset(raw, -span if reverse else span)
             error = origin + math.radians(target) - here
             sign = 0 if abs(error) <= ANGLE_TOL else (1 if error > 0 else -1)
             now = time.monotonic()
