@@ -41,7 +41,7 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(bridge.tracking_velocity(direction * bridge.ANGLE_TOL), 0)
 
     def test_wait_for_five_consecutive_center_samples(self):
-        readings = [200, 560, 560, 576, 545, 560, 570, 560, 575]
+        readings = [200, 535, 535, 541, 530, 535, 538, 535, 540]
         with patch('bridge.sample', side_effect=readings) as sample, patch('bridge.time.sleep'), patch('builtins.print') as output:
             bridge.wait_for_center(Mock())
         self.assertEqual(sample.call_count, len(readings))
@@ -49,12 +49,12 @@ class BridgeTests(unittest.TestCase):
         self.assertIn('stable 5/5', output.call_args_list[-2].args[0])
 
     def test_mapping(self):
-        self.assertEqual([135 + bridge.offset(x, 135) for x in (0, 545, 560, 575, 1023)],
+        self.assertEqual([135 + bridge.offset(x, 135) for x in (0, 530, 535, 540, 1023)],
                  [0, 135, 135, 135, 270])
-        self.assertEqual([bridge.offset(x, 15) for x in (0, 545, 560, 575, 1023)],
+        self.assertEqual([bridge.offset(x, 15) for x in (0, 530, 535, 540, 1023)],
                          [-15, 0, 0, 0, 15])
-        self.assertLess(bridge.offset(544, 15), 0)
-        self.assertGreater(bridge.offset(576, 15), 0)
+        self.assertLess(bridge.offset(529, 15), 0)
+        self.assertGreater(bridge.offset(541, 15), 0)
 
     @patch('bridge.secrets.token_hex', return_value='abcd1234')
     def test_samples(self, _):
@@ -68,7 +68,7 @@ class BridgeTests(unittest.TestCase):
                 bridge.sample(port)
 
     def test_arming_and_lost_pot(self):
-        for samples, armed in [([0], False), ([545, 552, 560, 569, 575, 1023, TimeoutError()], True)]:
+        for samples, armed in [([0], False), ([530, 532, 535, 538, 540, 1023, TimeoutError()], True)]:
             link = Mock(last_feedback=(0., 0., 25.))
             link.read.side_effect = lambda reg: 48 if reg == 0x701C else 0
             link.feedback.return_value = 2

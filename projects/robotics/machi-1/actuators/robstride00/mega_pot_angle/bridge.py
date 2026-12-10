@@ -26,8 +26,8 @@ def sample(port):
     return int(fields[2])
 
 
-POT_CENTER = 560
-POT_DEADBAND = 15  # ADC counts on either side of the mechanical center
+POT_CENTER = 535
+POT_DEADBAND = 5  # ADC counts on either side of the mechanical center
 
 
 def offset(raw, span):

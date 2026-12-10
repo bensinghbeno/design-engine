@@ -1,4 +1,4 @@
-"""Dual-pot Mega / RS00 master. Close Arduino Serial Monitor before use."""
+"""Mega / RS00 master: A0 shoulder pitch, A4 roll, A8 local elbow yaw."""
 import argparse
 import math
 from pathlib import Path
@@ -23,7 +23,7 @@ def servo_loop(port, stop, errors):
             port.write(b'S' + tag + b' ' + str(target).encode() + b'\n')
             line = port.read_until(b'\n', 32)
             fields = line.split()
-            if (not line.endswith(b'\n') or len(fields) != 3 or fields[:2] != [b'A0', tag]
+            if (not line.endswith(b'\n') or len(fields) != 3 or fields[:2] != [b'A4', tag]
                     or not fields[2].isdigit() or int(fields[2]) > 1023):
                 raise RuntimeError('Invalid or missing servo response')
             raw = min(390, int(fields[2]))
