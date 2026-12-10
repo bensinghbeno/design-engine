@@ -1,0 +1,43 @@
+// Passive Mega ADC test. Change these pins to match the three wipers.
+const byte pins[] = {A0, A4, A8};
+struct Stats {
+  int raw, low, high, windowLow, windowHigh, maxStep;
+  void resetWindow() { windowLow = 1023; windowHigh = maxStep = 0; }
+  void reset() { raw = -1; low = 1023; high = 0; resetWindow(); }
+  void sample(int v) {
+    if (raw >= 0) { int step = abs(v - raw); maxStep = max(maxStep, step); }
+    raw = v; low = min(low, v); high = max(high, v);
+    windowLow = min(windowLow, v); windowHigh = max(windowHigh, v);
+  }
+} stats[sizeof(pins)];
+
+unsigned long lastSample, lastReport;
+void setup() {
+  Serial.begin(115200);
+  for (Stats &s : stats) s.reset();
+  Serial.println(F("Send r to reset ranges. pp and max_step cover each 250 ms window (ADC counts)."));
+  Serial.println(F("ms,pin,raw,min,max,span,pp,max_step"));
+}
+
+void loop() {
+  while (Serial.available()) {
+    if (Serial.read() == 'r') for (Stats &s : stats) s.reset();
+  }
+  unsigned long now = millis();
+  if (now - lastSample < 5) return;
+  lastSample = now;
+  bool report = now - lastReport >= 250;
+  for (byte i = 0; i < sizeof(pins); ++i) {
+    analogRead(pins[i]); // Discard first conversion after switching channels.
+    Stats &s = stats[i];
+    s.sample(analogRead(pins[i]));
+    if (!report) continue;
+    Serial.print(now); Serial.print(F(",A")); Serial.print(pins[i] - A0);
+    int fields[] = {s.raw, s.low, s.high, s.high - s.low,
+                    s.windowHigh - s.windowLow, s.maxStep};
+    for (int value : fields) { Serial.print(','); Serial.print(value); }
+    Serial.println();
+    s.resetWindow();
+  }
+  if (report) lastReport = now;
+}
