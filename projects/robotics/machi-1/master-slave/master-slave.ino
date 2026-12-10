@@ -5,8 +5,9 @@ Servo servo;
 Servo elbow;
 constexpr float deltaStep = 100.0f * 2000 / (1.5f * PI) * .020f * .020f;
 int pulse(int deg) { return 500 + (deg * 2000L + 135) / 270; }
-float positionUs = pulse(120), stepUs = 0;
-int targetUs = pulse(120);
+const int rollParkUs = pulse(115);
+float positionUs = rollParkUs, stepUs = 0;
+int targetUs = rollParkUs;
 unsigned long lastCommand, lastTick;
 char line[16];
 byte used;
@@ -58,7 +59,7 @@ void request() {
     unsigned total=0;
     for (byte i=0;i<8;i++) total+=analogRead(A0);
     Serial.print(F("POT ")); Serial.write(line+1,8); Serial.print(' '); Serial.println((total+4)/8);
-  } else if (line[0]=='S' && (used==12 || used==13) && line[9]==' ') {
+  } else if (line[0]=='R' && (used==12 || used==13) && line[9]==' ') {
     int deg=0;
     for (byte i=10;i<used;i++) {
       if (!isdigit(line[i])) return;
@@ -74,10 +75,11 @@ void request() {
 
 void setup() {
   Serial.begin(115200);
-  servo.attach(35,500,2500);
   servo.writeMicroseconds(targetUs);
-  elbow.attach(37,500,2500);
-  elbow.writeMicroseconds(pulse(110));
+  servo.attach(35,500,2500);
+  // A8 isolation: leave D37 unattached, including during startup.
+  // elbow.attach(37,500,2500);
+  // elbow.writeMicroseconds(pulse(110));
 }
 
 void loop() {
@@ -90,8 +92,9 @@ void loop() {
   unsigned long now=millis();
   if (now-lastTick<20) return;
   lastTick=now;
-  updateElbow(now, commanded && now-lastCommand<=200);
-  if (now-lastCommand>200) { stepUs=0; targetUs=lroundf(positionUs); return; }
+  // updateElbow(now, commanded && now-lastCommand<=200);
+  // Park on host shutdown or link loss while servo power remains available.
+  if (!commanded || now-lastCommand>200) { commanded=false; targetUs=rollParkUs; }
   float error=targetUs-positionUs;
   float n=fmaxf(1,ceilf((sqrtf(1+8*fabsf(error)/deltaStep)-1)/2));
   float desired=copysignf(fabsf(error)/n+deltaStep*(n-1)/2,error);

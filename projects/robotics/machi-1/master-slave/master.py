@@ -1,4 +1,4 @@
-"""Mega / RS00 master: A0 shoulder pitch, A4 roll, A8 local elbow yaw."""
+"""Mega / RS00 master: A0 shoulder pitch and A4 roll; A8 elbow disabled."""
 import argparse
 import math
 from pathlib import Path
@@ -12,26 +12,48 @@ import bridge
 import serial
 
 
+ROLL_CENTER = 550
+ROLL_BUFFER = 5
+ROLL_NEUTRAL_DEG = 115
+
+
+def roll_offset(adc):
+    # Keep the existing 240/150-count travel on either side of neutral.
+    delta = adc - ROLL_CENTER
+    if abs(delta) <= ROLL_BUFFER:
+        return 0
+    return max(-240, min(150, delta))
+
+
 def servo_loop(port, stop, errors):
     ready = False
-    accepted = -4
-    target = 120
+    accepted = 0
+    target = ROLL_NEUTRAL_DEG
+    next_report = 0.0
     try:
         while not stop.is_set():
             start = time.monotonic()
             tag = secrets.token_hex(4).encode()
-            port.write(b'S' + tag + b' ' + str(target).encode() + b'\n')
+            port.write(b'R' + tag + b' ' + str(target).encode() + b'\n')
             line = port.read_until(b'\n', 32)
             fields = line.split()
             if (not line.endswith(b'\n') or len(fields) != 3 or fields[:2] != [b'A4', tag]
                     or not fields[2].isdigit() or int(fields[2]) > 1023):
-                raise RuntimeError('Invalid or missing servo response')
-            raw = min(390, int(fields[2]))
-            ready |= 232 <= raw <= 248
-            if ready and (abs(raw - accepted) >= 4 or raw in (0, 240, 390)):
-                accepted = raw
-                target = (55 + (raw * 65 + 120) // 240 if raw <= 240
-                          else 120 + ((raw - 240) * 47 + 75) // 150)
+                raise RuntimeError(f'Invalid or missing A4 roll reply: {line!r}')
+            adc = int(fields[2])
+            offset = roll_offset(adc)
+            was_ready = ready
+            sent_target = target
+            ready |= offset == 0
+            if ready and (abs(offset - accepted) >= 4 or offset in (-240, 0, 150)):
+                accepted = offset
+                target = ROLL_NEUTRAL_DEG + ((offset * (ROLL_NEUTRAL_DEG - 55) + 120) // 240 if offset <= 0
+                                             else (offset * (167 - ROLL_NEUTRAL_DEG) + 75) // 150)
+            if start >= next_report or ready != was_ready:
+                state = ('tracking' if ready else
+                         f'waiting (move A4 to {ROLL_CENTER-ROLL_BUFFER}..{ROLL_CENTER+ROLL_BUFFER})')
+                print(f'\nROLL A4={adc} pickup={state} sent_deg={sent_target} next_deg={target}', flush=True)
+                next_report = start + .5
             stop.wait(max(0, .020 - (time.monotonic() - start)))
     except Exception as exc:
         errors.append(exc)
@@ -81,7 +103,7 @@ def main():
         worker = threading.Thread(target=servo_loop, args=(view, stop, errors))
         worker.start()
         try:
-            bridge.wait_for_center(view)
+            bridge.wait_for_center(view, pin='A0')
             with serial.Serial(a.motor_port, 921600, timeout=.02, write_timeout=.2, exclusive=True) as can:
                 bridge.follow(view, bridge.Link(can, a.motor_id, 253), 135, current=a.current,
                               accel=a.accel_rad_s2, secured=True, reverse=True)

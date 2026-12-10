@@ -12,7 +12,7 @@ arduino-cli upload --fqbn arduino:avr:mega -p /dev/ttyACM0 actuators/robstride00
 python3 actuators/robstride00/mega_pot_angle/bridge.py --pot-port /dev/ttyACM0
 ```
 
-Preview opens **only the Mega**. The calibrated knob center is **535 ±5** (A1 standalone, A0 on the master-slave rig): readings **530–540 inclusive** give 0° offset and qualify as centered for arming. Exit preview with Ctrl+C, leaving the knob centered. With the RS00 secured and unloaded, full travel clear, and hardware cutoff in reach:
+Preview opens **only the Mega**. The calibrated knob center is **484 ±5** (A1 standalone, A0 on the master-slave rig): readings **479–489 inclusive** give 0° offset and qualify as centered for arming. Exit preview with Ctrl+C, leaving the knob centered. With the RS00 secured and unloaded, full travel clear, and hardware cutoff in reach:
 
 ```bash
 python3 actuators/robstride00/mega_pot_angle/bridge.py --pot-port /dev/ttyACM0 --motor-port /dev/ttyUSB0 --motor-id 127 --confirm-unloaded-rs00

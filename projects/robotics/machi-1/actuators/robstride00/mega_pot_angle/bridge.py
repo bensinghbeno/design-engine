@@ -26,7 +26,7 @@ def sample(port):
     return int(fields[2])
 
 
-POT_CENTER = 535
+POT_CENTER = 484
 POT_DEADBAND = 5  # ADC counts on either side of the mechanical center
 
 
@@ -83,13 +83,13 @@ def moving_command(error, here_offset, span_rad, pot_velocity, accel):
     return math.copysign(min(abs(pot_velocity + catch_up), tracking_velocity(room, accel)), error)
 
 
-def wait_for_center(pot):
+def wait_for_center(pot, pin='A1'):
     low, high = POT_CENTER - POT_DEADBAND, POT_CENTER + POT_DEADBAND
     count = 0
     while count < 5:
         raw = sample(pot)
         count = count + 1 if low <= raw <= high else 0
-        print(f'\rA1={raw:4d} | Center knob at {low}–{high} | stable {count}/5', end='', flush=True)
+        print(f'\r{pin}={raw:4d} | Center knob at {low}–{high} | stable {count}/5', end='', flush=True)
         if count < 5:
             time.sleep(.1)
     print('\nCentered. Keep the knob still during motor setup.', flush=True)
