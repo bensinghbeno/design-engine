@@ -315,12 +315,12 @@
     }
   },
   "axes": {
-    "shoulder_joint": [
+    "shoulder_pitch_joint": [
       0.0,
       1.0,
       3.422854533141617e-08
     ],
-    "elbow_joint": [
+    "elbow_yaw_joint": [
       5.960463056453591e-08,
       -1.1920931797249068e-07,
       1.0

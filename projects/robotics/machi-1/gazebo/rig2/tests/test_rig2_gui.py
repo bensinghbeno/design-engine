@@ -41,8 +41,8 @@ class Rig2GuiTests(unittest.TestCase):
 
     def test_limits_match_four_joint_rig(self):
         self.assertEqual(len(self.gui.limits), 4)
-        self.assertEqual(self.gui.limits["shoulder_joint"], (-180, 180))
-        for name in ("elbow_joint", "shoulder_roll_joint", "wrist_roll_joint"):
+        self.assertEqual(self.gui.limits["shoulder_pitch_joint"], (-180, 180))
+        for name in ("elbow_yaw_joint", "shoulder_roll_joint", "wrist_roll_joint"):
             self.assertEqual(self.gui.limits[name], (-135, 135))
 
     def test_released_feedback_never_commands_and_uses_only_rig2(self):
@@ -55,7 +55,7 @@ class Rig2GuiTests(unittest.TestCase):
 
     def test_hold_commands_four_joints_and_clamps(self):
         self.gui.cycle()
-        self.gui.slide("elbow_joint", "180")
+        self.gui.slide("elbow_yaw_joint", "180")
         self.gui.cycle()
         args = self.gui.set_configuration.call_args.kwargs
         self.assertEqual(args["model_name"], "rig2_servo_arm")
@@ -66,7 +66,7 @@ class Rig2GuiTests(unittest.TestCase):
     def test_missing_feedback_blocks_hold_and_reset(self):
         self.gui.toggle_hold()
         self.gui.reset()
-        self.gui.slide("elbow_joint", "45")
+        self.gui.slide("elbow_yaw_joint", "45")
         self.assertFalse(self.gui.holding)
         self.gui.get_joint.side_effect = RuntimeError("no model")
         self.gui.cycle()

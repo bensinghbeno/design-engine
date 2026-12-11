@@ -8,7 +8,7 @@
     </inertial>
   </link>
   <joint name="fixed_Elbow___Frame___bracket_left" type="fixed">
-    <parent link="elbow_joint_link" />
+    <parent link="elbow_yaw_joint_link" />
     <child link="Elbow___Frame___bracket_left" />
     <origin xyz="-2.89859514169e-09 5.72205038907e-09 -2.87202084337e-09" rpy="6.77626357803e-21 -1.06581410364e-14 0" />
   </joint>
@@ -19,7 +19,7 @@
     </inertial>
   </link>
   <joint name="fixed_Elbow___Frame___bracket_right" type="fixed">
-    <parent link="elbow_joint_link" />
+    <parent link="elbow_yaw_joint_link" />
     <child link="Elbow___Frame___bracket_right" />
     <origin xyz="-2.89859514169e-09 5.72205038907e-09 -2.87202084337e-09" rpy="6.77626357803e-21 -1.06581410364e-14 0" />
   </joint>
@@ -63,7 +63,7 @@
     </inertial>
   </link>
   <joint name="fixed_Elbow___Frame___hub_left" type="fixed">
-    <parent link="elbow_joint_link" />
+    <parent link="elbow_yaw_joint_link" />
     <child link="Elbow___Frame___hub_left" />
     <origin xyz="3.6177993934e-10 0.0273500140756 -4.50220838388e-09" rpy="6.77626357803e-21 -1.06581410364e-14 0" />
   </joint>
@@ -74,7 +74,7 @@
     </inertial>
   </link>
   <joint name="fixed_Elbow___Frame___hub_right" type="fixed">
-    <parent link="elbow_joint_link" />
+    <parent link="elbow_yaw_joint_link" />
     <child link="Elbow___Frame___hub_right" />
     <origin xyz="-6.15897022271e-09 -0.0273500028998 -1.24183330286e-09" rpy="6.77626357803e-21 -1.06581410364e-14 0" />
   </joint>
@@ -185,7 +185,7 @@
     </collision>
   </link>
   <joint name="fixed_Elbow___rotating_bracket" type="fixed">
-    <parent link="elbow_joint_link" />
+    <parent link="elbow_yaw_joint_link" />
     <child link="Elbow___rotating_bracket" />
     <origin xyz="9.46936751234e-09 1.06692361612e-08 0.0414999909699" rpy="6.77626357803e-21 -1.06581410364e-14 0" />
   </joint>
@@ -357,19 +357,19 @@
     </collision>
   </link>
   <joint name="fixed_Robstride00___output_flange" type="fixed">
-    <parent link="Robstride00___output_joint" />
+    <parent link="shoulder_pitch_joint_link" />
     <child link="Robstride00___output_flange" />
     <origin xyz="0 -4.0727599071e-08 0.000500104913954" rpy="3.5527136788e-15 -0 0" />
   </joint>
-  <link name="Robstride00___output_joint">
+  <link name="shoulder_pitch_joint_link">
     <inertial>
       <mass value="1e-06" />
       <inertia ixx="1e-12" iyy="1e-12" izz="1e-12" ixy="0" ixz="0" iyz="0" />
     </inertial>
   </link>
-  <joint name="shoulder_joint" type="continuous">
+  <joint name="shoulder_pitch_joint" type="continuous">
     <parent link="Robstride00" />
-    <child link="Robstride00___output_joint" />
+    <child link="shoulder_pitch_joint_link" />
     <origin xyz="0 -4.07447160455e-08 0.0510000213981" rpy="3.5527136788e-15 -0 0" />
     <axis xyz="0 0 1" />
     <limit effort="14" velocity="1" />
@@ -901,15 +901,15 @@
     <child link="Wrist2Gripper" />
     <origin xyz="8.27486914545e-08 0.0533082447946 -0.0433929078281" rpy="-3.14159250259 8.74227836789e-08 1.5707962513" />
   </joint>
-  <link name="elbow_joint_link">
+  <link name="elbow_yaw_joint_link">
     <inertial>
       <mass value="1e-06" />
       <inertia ixx="1e-12" iyy="1e-12" izz="1e-12" ixy="0" ixz="0" iyz="0" />
     </inertial>
   </link>
-  <joint name="elbow_joint" type="revolute">
+  <joint name="elbow_yaw_joint" type="revolute">
     <parent link="Elbow___Frame___servo_body" />
-    <child link="elbow_joint_link" />
+    <child link="elbow_yaw_joint_link" />
     <origin xyz="-2.89859514169e-09 5.72205038907e-09 0.0174999944866" rpy="6.77626357803e-21 -1.06581410364e-14 0" />
     <axis xyz="0 1 0" />
     <limit effort="14.7" velocity="1" lower="-2.356194490192345" upper="2.356194490192345" />
@@ -975,7 +975,7 @@
     </collision>
   </link>
   <joint name="fixed_wooden_forearm" type="fixed">
-    <parent link="elbow_joint_link" />
+    <parent link="elbow_yaw_joint_link" />
     <child link="wooden_forearm" />
     <origin xyz="-5.13380626899e-09 -6.07371362094e-08 0.192499876022" rpy="-1.5707962513 -1.5707962513 0" />
   </joint>

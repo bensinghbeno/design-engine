@@ -24,10 +24,13 @@ test('Rig 2 preserves the Y X Z X chain and all four joints affect the connector
   const frames = forward(robot);
   const moving = robot.ordered.filter(joint => joint.type !== 'fixed');
   assert.deepEqual(moving.map(joint => joint.name),
-    ['shoulder_joint', 'shoulder_roll_joint', 'elbow_joint', 'wrist_roll_joint']);
+    ['shoulder_pitch_joint', 'shoulder_roll_joint', 'elbow_yaw_joint', 'wrist_roll_joint']);
+  for (const name of ['shoulder_pitch_joint', 'elbow_yaw_joint']) {
+    assert.equal(robot.joints.get(name).child, `${name}_link`);
+  }
   const rest = tipPosition(robot, 'wrist_to_gripper_tip', [0,0,0], {});
   for (const joint of moving) {
-    const isRobstride = joint.name === 'shoulder_joint';
+    const isRobstride = joint.name === 'shoulder_pitch_joint';
     assert.equal(joint.type, isRobstride ? 'continuous' : 'revolute');
     near(joint.max - joint.min, (isRobstride ? 2 : 1.5) * Math.PI);
     joint.axis.clone().transformDirection(frames.get(joint.child)).toArray()
@@ -55,8 +58,8 @@ test('Rig 2 includes RobStride and retains Rig 1 neutral joint directions', () =
   assert.ok(!robot.links.has('base_joint'));
   const frames = forward(robot);
   for (const [name, expected] of Object.entries({
-    shoulder_joint: [0,1,0], shoulder_roll_joint: [1,0,0],
-    elbow_joint: [0,0,1], wrist_roll_joint: [1,0,0],
+    shoulder_pitch_joint: [0,1,0], shoulder_roll_joint: [1,0,0],
+    elbow_yaw_joint: [0,0,1], wrist_roll_joint: [1,0,0],
   })) {
     const joint = robot.joints.get(name);
     joint.axis.clone().transformDirection(frames.get(joint.child)).toArray()

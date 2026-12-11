@@ -1,5 +1,7 @@
 # Rig 2 Launchers
 
+Rig 2's arm joints, from base to wrist, are `shoulder_pitch_joint`, `shoulder_roll_joint`, `elbow_yaw_joint`, and `wrist_roll_joint`. The shoulder pitch and elbow yaw pivot links are `shoulder_pitch_joint_link` and `elbow_yaw_joint_link`; send Gazebo commands to the joint names, not the link names.
+
 Run from the `gazebo/humanoid-arm` directory. Rig 1 scripts are unchanged.
 
 | Command | Purpose |

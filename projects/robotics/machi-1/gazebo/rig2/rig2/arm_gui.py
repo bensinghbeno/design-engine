@@ -9,9 +9,9 @@ import xml.etree.ElementTree as ET
 
 MODEL = "rig2_servo_arm"
 JOINTS = (
-    ("shoulder_joint", "Shoulder pitch - RobStride"),
+    ("shoulder_pitch_joint", "Shoulder pitch - RobStride"),
     ("shoulder_roll_joint", "Shoulder roll"),
-    ("elbow_joint", "Elbow"),
+    ("elbow_yaw_joint", "Elbow yaw"),
     ("wrist_roll_joint", "Wrist roll"),
 )
 
@@ -120,7 +120,7 @@ class Rig2Gui:
                 if not reply.success or not reply.position or not math.isfinite(reply.position[0]):
                     raise RuntimeError(f"Missing Rig 2 feedback: {name}")
                 degrees = math.degrees(reply.position[0])
-                actual[name] = (degrees + 180) % 360 - 180 if name == "shoulder_joint" else degrees
+                actual[name] = (degrees + 180) % 360 - 180 if name == "shoulder_pitch_joint" else degrees
             except Exception as exception:
                 actual[name] = None
                 error = error or str(exception)
