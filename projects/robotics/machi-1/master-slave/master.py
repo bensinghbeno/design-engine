@@ -1,4 +1,4 @@
-"""Mega / RS00 master: A0 shoulder pitch and A4 roll; A8 elbow disabled."""
+"""Mega / RS00 master: A0 shoulder pitch, A4 shoulder roll, A8 elbow yaw."""
 import argparse
 import math
 from pathlib import Path
@@ -14,7 +14,7 @@ import serial
 
 ROLL_CENTER = 550
 ROLL_BUFFER = 5
-ROLL_NEUTRAL_DEG = 115
+ROLL_MIN_DEG, ROLL_NEUTRAL_DEG, ROLL_MAX_DEG = 71, 82, 139
 
 
 def roll_offset(adc):
@@ -30,29 +30,36 @@ def servo_loop(port, stop, errors):
     accepted = 0
     target = ROLL_NEUTRAL_DEG
     next_report = 0.0
+    last_elbow_state = None
     try:
         while not stop.is_set():
             start = time.monotonic()
             tag = secrets.token_hex(4).encode()
             port.write(b'R' + tag + b' ' + str(target).encode() + b'\n')
-            line = port.read_until(b'\n', 32)
+            line = port.read_until(b'\n', 64)
             fields = line.split()
-            if (not line.endswith(b'\n') or len(fields) != 3 or fields[:2] != [b'A4', tag]
+            if (not line.endswith(b'\n') or len(fields) != 8 or fields[:2] != [b'A4', tag]
+                    or fields[3] != b'A8' or fields[5] not in (b'0', b'1')
                     or not fields[2].isdigit() or int(fields[2]) > 1023):
                 raise RuntimeError(f'Invalid or missing A4 roll reply: {line!r}')
             adc = int(fields[2])
+            elbow_adc, elbow_ready, elbow_deg, elbow_us = map(int, fields[4:])
+            elbow_state = ('tracking' if elbow_ready else 'waiting (hold 458..468 for 500 ms)')
             offset = roll_offset(adc)
             was_ready = ready
             sent_target = target
             ready |= offset == 0
             if ready and (abs(offset - accepted) >= 4 or offset in (-240, 0, 150)):
                 accepted = offset
-                target = ROLL_NEUTRAL_DEG + ((offset * (ROLL_NEUTRAL_DEG - 55) + 120) // 240 if offset <= 0
-                                             else (offset * (167 - ROLL_NEUTRAL_DEG) + 75) // 150)
-            if start >= next_report or ready != was_ready:
+                target = ROLL_NEUTRAL_DEG + ((offset * (ROLL_NEUTRAL_DEG - ROLL_MIN_DEG) + 120) // 240 if offset <= 0
+                                             else (offset * (ROLL_MAX_DEG - ROLL_NEUTRAL_DEG) + 75) // 150)
+            if start >= next_report or ready != was_ready or elbow_state != last_elbow_state:
                 state = ('tracking' if ready else
                          f'waiting (move A4 to {ROLL_CENTER-ROLL_BUFFER}..{ROLL_CENTER+ROLL_BUFFER})')
                 print(f'\nROLL A4={adc} pickup={state} sent_deg={sent_target} next_deg={target}', flush=True)
+                print(f'ELBOW A8={elbow_adc if elbow_adc != -1 else "pending"} pickup={elbow_state} '
+                      f'target_deg={elbow_deg} commanded_us={elbow_us}', flush=True)
+                last_elbow_state = elbow_state
                 next_report = start + .5
             stop.wait(max(0, .020 - (time.monotonic() - start)))
     except Exception as exc:
