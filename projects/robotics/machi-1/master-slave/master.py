@@ -12,6 +12,7 @@ import bridge
 import serial
 
 
+PITCH_CENTER = 535  # Rounded mean of the stationary A0 pot-test readings.
 ROLL_CENTER = 550
 ROLL_BUFFER = 5
 ROLL_MIN_DEG, ROLL_NEUTRAL_DEG, ROLL_MAX_DEG = 71, 82, 139
@@ -110,10 +111,10 @@ def main():
         worker = threading.Thread(target=servo_loop, args=(view, stop, errors))
         worker.start()
         try:
-            bridge.wait_for_center(view, pin='A0')
+            bridge.wait_for_center(view, pin='A0', center=PITCH_CENTER)
             with serial.Serial(a.motor_port, 921600, timeout=.02, write_timeout=.2, exclusive=True) as can:
                 bridge.follow(view, bridge.Link(can, a.motor_id, 253), 135, current=a.current,
-                              accel=a.accel_rad_s2, secured=True, reverse=True)
+                              accel=a.accel_rad_s2, secured=True, reverse=True, center=PITCH_CENTER)
         finally:
             stop.set()
             worker.join()

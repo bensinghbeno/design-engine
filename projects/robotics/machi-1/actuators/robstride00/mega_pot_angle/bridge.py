@@ -30,9 +30,9 @@ POT_CENTER = 484
 POT_DEADBAND = 5  # ADC counts on either side of the mechanical center
 
 
-def offset(raw, span):
+def offset(raw, span, center=POT_CENTER):
     # Small central deadband; endpoints remain exactly +/-span.
-    low, high = POT_CENTER - POT_DEADBAND, POT_CENTER + POT_DEADBAND
+    low, high = center - POT_DEADBAND, center + POT_DEADBAND
     if raw < low:
         return span * (raw - low) / low
     if raw > high:
@@ -83,8 +83,8 @@ def moving_command(error, here_offset, span_rad, pot_velocity, accel):
     return math.copysign(min(abs(pot_velocity + catch_up), tracking_velocity(room, accel)), error)
 
 
-def wait_for_center(pot, pin='A1'):
-    low, high = POT_CENTER - POT_DEADBAND, POT_CENTER + POT_DEADBAND
+def wait_for_center(pot, pin='A1', center=POT_CENTER):
+    low, high = center - POT_DEADBAND, center + POT_DEADBAND
     count = 0
     while count < 5:
         raw = sample(pot)
@@ -107,7 +107,7 @@ def check_current(current, secured):
         raise ValueError('Above 1 A requires --confirm-secured-load-rs00')
 
 
-def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secured=False, reverse=False):
+def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secured=False, reverse=False, center=POT_CENTER):
     check_current(current, secured)
     accel = acceleration_limit(angular=accel)
     # Fault threshold, not a command clamp: bound any plausible speed for
@@ -121,7 +121,7 @@ def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secur
         for reg, value, fmt in [(0x7005, 2, 'B'), (0x700A, 0., 'f'), (0x7018, current, 'f'),
                                 (0x7022, accel, 'f'), (0x7028, 10000, 'I')]:
             link.checked_write(reg, value, fmt)
-        if any(offset(sample(pot), span) != 0 for _ in range(5)):
+        if any(offset(sample(pot), span, center) != 0 for _ in range(5)):
             raise RuntimeError('Center the potentiometer before arming')
         _, speed, temp = link.last_feedback
         if not abs(speed) < .08 or not temp < 60:
@@ -149,7 +149,7 @@ def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secur
             pot_request = stamp()
             raw = sample(pot)
             pot_received = stamp()
-            target = offset(raw, -span if reverse else span)
+            target = offset(raw, -span if reverse else span, center)
             error = origin + math.radians(target) - here
             sign = 0 if abs(error) <= ANGLE_TOL else (1 if error > 0 else -1)
             now = time.monotonic()
