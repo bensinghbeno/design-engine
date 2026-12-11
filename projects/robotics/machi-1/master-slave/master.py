@@ -1,4 +1,4 @@
-"""Mega / RS00 master: A0 shoulder pitch, A4 shoulder roll, A8 elbow yaw."""
+"""Mega / RS00 master: A0 shoulder pitch, A4 shoulder roll, A8 elbow pitch, A12 elbow yaw."""
 import argparse
 import math
 from pathlib import Path
@@ -12,8 +12,8 @@ import bridge
 import serial
 
 
-PITCH_CENTER = 535  # Rounded mean of the stationary A0 pot-test readings.
-ROLL_CENTER = 550
+PITCH_CENTER = 539  # Rounded mean of the stationary A0 pot-test readings.
+ROLL_CENTER = 549
 ROLL_BUFFER = 5
 ROLL_MIN_DEG, ROLL_NEUTRAL_DEG, ROLL_MAX_DEG = 71, 82, 139
 
@@ -39,13 +39,15 @@ def servo_loop(port, stop, errors):
             port.write(b'R' + tag + b' ' + str(target).encode() + b'\n')
             line = port.read_until(b'\n', 64)
             fields = line.split()
-            if (not line.endswith(b'\n') or len(fields) != 8 or fields[:2] != [b'A4', tag]
+            if (not line.endswith(b'\n') or len(fields) != 12 or fields[:2] != [b'A4', tag]
+                    or fields[8] != b'A12' or fields[10] not in (b'0', b'1')
                     or fields[3] != b'A8' or fields[5] not in (b'0', b'1')
                     or not fields[2].isdigit() or int(fields[2]) > 1023):
                 raise RuntimeError(f'Invalid or missing A4 roll reply: {line!r}')
             adc = int(fields[2])
-            elbow_adc, elbow_ready, elbow_deg, elbow_us = map(int, fields[4:])
-            elbow_state = ('tracking' if elbow_ready else 'waiting (hold 458..468 for 500 ms)')
+            elbow_adc, elbow_ready, elbow_deg, elbow_us = map(int, fields[4:8])
+            yaw_adc, yaw_ready, yaw_deg = map(int, fields[9:])
+            elbow_state = ('tracking' if elbow_ready else 'waiting (hold 661..671 for 500 ms)')
             offset = roll_offset(adc)
             was_ready = ready
             sent_target = target
@@ -58,9 +60,11 @@ def servo_loop(port, stop, errors):
                 state = ('tracking' if ready else
                          f'waiting (move A4 to {ROLL_CENTER-ROLL_BUFFER}..{ROLL_CENTER+ROLL_BUFFER})')
                 print(f'\nROLL A4={adc} pickup={state} sent_deg={sent_target} next_deg={target}', flush=True)
-                print(f'ELBOW A8={elbow_adc if elbow_adc != -1 else "pending"} pickup={elbow_state} '
+                print(f'ELBOW PITCH D39 A8={elbow_adc if elbow_adc != -1 else "pending"} pickup={elbow_state} '
                       f'target_deg={elbow_deg} commanded_us={elbow_us}', flush=True)
                 last_elbow_state = elbow_state
+                yaw_state = 'tracking' if yaw_ready else 'waiting (hold 681..691 for 500 ms)'
+                print(f'ELBOW YAW D41 A12={yaw_adc} pickup={yaw_state} target_deg={yaw_deg}', flush=True)
                 next_report = start + .5
             stop.wait(max(0, .020 - (time.monotonic() - start)))
     except Exception as exc:

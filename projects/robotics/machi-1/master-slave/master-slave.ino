@@ -4,7 +4,7 @@
 Servo servo;
 Servo elbow;
 Servo elbowPitch;
-constexpr int pitchMin=101, pitchCenter=180, pitchMax=189;
+constexpr int pitchMin=101, pitchCenter=180, pitchMax=180; // Default Servo calibration ends at 180.
 constexpr float deltaStep = 100.0f * 2000 / (1.5f * PI) * .020f * .020f;
 constexpr int rollMin=71, rollCenter=82, rollMax=139;
 constexpr int yawMin=0, yawCenter=26, yawMax=79;
@@ -18,13 +18,36 @@ char line[16];
 byte used;
 bool discard;
 bool commanded;
-int elbowAdc=-1, elbowDegrees=yawCenter;
-constexpr int elbowCenter=463;
+int elbowAdc=-1, elbowDegrees=pitchCenter;
+constexpr int elbowCenter=666, elbowBuffer=5;
 bool elbowReady=false;
 
+int yawAdc=-1, yawDegrees=yawCenter;
+bool yawReady=false;
+void updateYaw(unsigned long now, bool enabled) {
+  constexpr int low=681, high=691, sweepMin=455, sweepMax=902;
+  static unsigned long since;
+  static bool timing=false;
+  static int commandedDeg=yawCenter;
+  if (!enabled) { timing=false; yawReady=false; return; }
+  analogRead(A12); // Discard first conversion after switching channels.
+  yawAdc=analogRead(A12);
+  if (!yawReady) {
+    if (now<1000 || yawAdc<low || yawAdc>high) { timing=false; return; }
+    if (!timing) { timing=true; since=now; }
+    if (now-since<500) return;
+    yawReady=true;
+  }
+  int raw=constrain(yawAdc,sweepMin,sweepMax);
+  yawDegrees=raw<low ? map(raw,sweepMin,low,yawMin,yawCenter)
+           : raw>high ? map(raw,high,sweepMax,yawCenter,yawMax) : yawCenter;
+  commandedDeg+=constrain(yawDegrees-commandedDeg,-1,1); // At most one degree per tick.
+  elbow.write(commandedDeg);
+}
+
 void updateElbow(unsigned long now, bool enabled) {
-  static float pos=servoPulse(yawCenter), velocity=0, filtered=elbowCenter;
-  static int history[5]={elbowCenter,elbowCenter,elbowCenter,elbowCenter,elbowCenter}, accepted=elbowCenter, target=servoPulse(yawCenter);
+  static float pos=servoPulse(pitchCenter), velocity=0, filtered=elbowCenter;
+  static int history[5]={elbowCenter,elbowCenter,elbowCenter,elbowCenter,elbowCenter}, accepted=elbowCenter, target=servoPulse(pitchCenter);
   static byte index=0;
   static unsigned long since;
   static bool timing=false;
@@ -33,12 +56,13 @@ void updateElbow(unsigned long now, bool enabled) {
   int raw=analogRead(A8);
   elbowAdc=raw;
   if (!elbowReady) {
-    if (now<1000 || abs(raw-elbowCenter)>5) { timing=false; return; }
+    if (now<1000 || abs(raw-elbowCenter)>elbowBuffer) { timing=false; return; }
     if (!timing) { timing=true; since=now; }
     if (now-since>=500) elbowReady=true;
     return;
   }
-  history[index]=constrain(raw,6,760);
+  constexpr int sweepMin=459, sweepMax=991; // Measured A8 travel.
+  history[index]=constrain(raw,sweepMin,sweepMax);
   index=(index+1)%5;
   int sorted[5];
   for (byte i=0;i<5;i++) {
@@ -48,19 +72,19 @@ void updateElbow(unsigned long now, bool enabled) {
   }
   filtered+=.25f*(sorted[2]-filtered);
   raw=lroundf(filtered);
-  if (abs(raw-accepted)>=4 || raw==6 || raw==elbowCenter || raw==760) {
+  if (abs(raw-elbowCenter)<=elbowBuffer) raw=elbowCenter;
+  if (abs(raw-accepted)>=4 || raw==sweepMin || raw==elbowCenter || raw==sweepMax) {
     accepted=raw;
-    constexpr int lowerSpan=elbowCenter-6, upperSpan=760-elbowCenter;
-    elbowDegrees=raw<=elbowCenter ? yawCenter+((elbowCenter-raw)*long(yawMax-yawCenter)+lowerSpan/2)/lowerSpan
-            : yawMin+((760L-raw)*(yawCenter-yawMin)+upperSpan/2)/upperSpan;
+    constexpr int edge=elbowCenter+elbowBuffer, span=sweepMax-edge;
+    elbowDegrees=raw<=edge ? pitchCenter : pitchCenter-((raw-edge)*long(pitchCenter-pitchMin)+span/2)/span;
     target=servoPulse(elbowDegrees);
   }
   float error=target-pos;
   float n=fmaxf(1,ceilf((sqrtf(1+8*fabsf(error)/deltaStep)-1)/2));
   float desired=copysignf(fabsf(error)/n+deltaStep*(n-1)/2,error);
   velocity+=constrain(desired-velocity,-deltaStep,deltaStep);
-  pos=constrain(pos+velocity,servoPulse(yawMin),servoPulse(yawMax));
-  elbow.writeMicroseconds(lroundf(pos));
+  pos=constrain(pos+velocity,servoPulse(pitchMin),servoPulse(pitchMax));
+  elbowPitch.writeMicroseconds(lroundf(pos));
 }
 
 void request() {
@@ -83,7 +107,9 @@ void request() {
     analogRead(A4);
     Serial.print(F("A4 ")); Serial.write(line+1,8); Serial.print(' '); Serial.print(analogRead(A4));
     Serial.print(F(" A8 ")); Serial.print(elbowAdc); Serial.print(' '); Serial.print(int(elbowReady));
-    Serial.print(' '); Serial.print(elbowDegrees); Serial.print(' '); Serial.println(elbow.readMicroseconds());
+    Serial.print(' '); Serial.print(elbowDegrees); Serial.print(' '); Serial.print(elbowPitch.readMicroseconds());
+    Serial.print(F(" A12 ")); Serial.print(yawAdc); Serial.print(' '); Serial.print(int(yawReady));
+    Serial.print(' '); Serial.println(yawDegrees);
   }
 }
 
@@ -109,6 +135,7 @@ void loop() {
   if (now-lastTick<20) return;
   lastTick=now;
   updateElbow(now, commanded && now-lastCommand<=200);
+  updateYaw(now, commanded && now-lastCommand<=200);
   // Park on host shutdown or link loss while servo power remains available.
   if (!commanded || now-lastCommand>200) { commanded=false; targetUs=rollParkUs; }
   float error=targetUs-positionUs;
