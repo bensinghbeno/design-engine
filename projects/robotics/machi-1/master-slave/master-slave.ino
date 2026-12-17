@@ -7,7 +7,8 @@ Servo elbowPitch;   // D39
 Servo elbowYaw;     // D41
 constexpr int shoulderRollMin=50, shoulderRollCenter=80, shoulderRollMax=100; // D35
 constexpr int elbowPitchMin=59, elbowPitchCenter=120, elbowPitchMax=161; // D39, 270-degree scale
-constexpr int elbowYawMin=0, elbowYawCenter=26, elbowYawMax=79; // D41
+constexpr int elbowYawMin=0, elbowYawCenter=26, elbowYawMax=60; // D41
+constexpr int yawSweepMin=248, yawSweepMax=616, yawBuffer=5; // A12 ADC counts
 
 int pitchPulse(int deg) { return 500 + (deg * 2000L + 135) / 270; }
 constexpr float deltaStep = 100.0f * 2000 / (1.5f * PI) * .020f * .020f;
@@ -30,7 +31,7 @@ bool elbowReady=false;
 int yawAdc=-1, yawDegrees=elbowYawCenter;
 bool yawReady=false;
 void updateYaw(unsigned long now, bool enabled) {
-  const int low=yawPotCenter-5, high=yawPotCenter+5, sweepMin=455, sweepMax=902;
+  const int low=yawPotCenter-yawBuffer, high=yawPotCenter+yawBuffer;
   static unsigned long since;
   static bool timing=false;
   static int commandedDeg=elbowYawCenter;
@@ -43,9 +44,9 @@ void updateYaw(unsigned long now, bool enabled) {
     if (now-since<500) return;
     yawReady=true;
   }
-  int raw=constrain(yawAdc,sweepMin,sweepMax);
-  yawDegrees=raw<low ? map(raw,sweepMin,low,elbowYawMin,elbowYawCenter)
-           : raw>high ? map(raw,high,sweepMax,elbowYawCenter,elbowYawMax) : elbowYawCenter;
+  int raw=constrain(yawAdc,yawSweepMin,yawSweepMax);
+  yawDegrees=raw<low ? map(raw,yawSweepMin,low,elbowYawMax,elbowYawCenter)
+           : raw>high ? map(raw,high,yawSweepMax,elbowYawCenter,elbowYawMin) : elbowYawCenter;
   commandedDeg+=constrain(yawDegrees-commandedDeg,-1,1); // At most one degree per tick.
   elbowYaw.write(commandedDeg);
 }
@@ -103,7 +104,7 @@ void request() {
       int &value=i<=4 ? pitch : yaw;
       value=value*10+line[i]-'0';
     }
-    if (pitch<465 || pitch>985 || yaw<461 || yaw>896) return;
+    if (pitch<465 || pitch>985 || yaw<=yawSweepMin+yawBuffer || yaw>=yawSweepMax-yawBuffer) return;
     elbowCenter=pitch; yawPotCenter=yaw; calibrated=true;
     Serial.write(line,9); Serial.println(); return;
   }
