@@ -1,5 +1,10 @@
 """Mega / RS00 master: A0 shoulder pitch, A4 shoulder roll, A8 elbow pitch, A12 elbow yaw."""
 import argparse
+import json
+import csv
+from contextlib import ExitStack
+from datetime import datetime, timezone
+from pot_centers import CONFIG, validate, stationary_centers, save
 import math
 from pathlib import Path
 import secrets
@@ -12,21 +17,21 @@ import bridge
 import serial
 
 
-PITCH_CENTER = 539  # Rounded mean of the stationary A0 pot-test readings.
-ROLL_CENTER = 549
 ROLL_BUFFER = 5
 ROLL_MIN_DEG, ROLL_NEUTRAL_DEG, ROLL_MAX_DEG = 71, 82, 139
 
 
-def roll_offset(adc):
+def roll_offset(adc, center):
     # Keep the existing 240/150-count travel on either side of neutral.
-    delta = adc - ROLL_CENTER
+    delta = adc - center
     if abs(delta) <= ROLL_BUFFER:
         return 0
     return max(-240, min(150, delta))
 
 
-def servo_loop(port, stop, errors):
+def servo_loop(port, stop, errors, centers):
+    def waiting(pin):
+        return f'waiting (hold {centers[pin]-5}..{centers[pin]+5} for 500 ms)'
     ready = False
     accepted = 0
     target = ROLL_NEUTRAL_DEG
@@ -47,8 +52,8 @@ def servo_loop(port, stop, errors):
             adc = int(fields[2])
             elbow_adc, elbow_ready, elbow_deg, elbow_us = map(int, fields[4:8])
             yaw_adc, yaw_ready, yaw_deg = map(int, fields[9:])
-            elbow_state = ('tracking' if elbow_ready else 'waiting (hold 661..671 for 500 ms)')
-            offset = roll_offset(adc)
+            elbow_state = 'tracking' if elbow_ready else waiting('A8')
+            offset = roll_offset(adc, centers['A4'])
             was_ready = ready
             sent_target = target
             ready |= offset == 0
@@ -58,12 +63,12 @@ def servo_loop(port, stop, errors):
                                              else (offset * (ROLL_MAX_DEG - ROLL_NEUTRAL_DEG) + 75) // 150)
             if start >= next_report or ready != was_ready or elbow_state != last_elbow_state:
                 state = ('tracking' if ready else
-                         f'waiting (move A4 to {ROLL_CENTER-ROLL_BUFFER}..{ROLL_CENTER+ROLL_BUFFER})')
+                         f"waiting (move A4 to {centers['A4']-ROLL_BUFFER}..{centers['A4']+ROLL_BUFFER})")
                 print(f'\nROLL A4={adc} pickup={state} sent_deg={sent_target} next_deg={target}', flush=True)
                 print(f'ELBOW PITCH D39 A8={elbow_adc if elbow_adc != -1 else "pending"} pickup={elbow_state} '
                       f'target_deg={elbow_deg} commanded_us={elbow_us}', flush=True)
                 last_elbow_state = elbow_state
-                yaw_state = 'tracking' if yaw_ready else 'waiting (hold 681..691 for 500 ms)'
+                yaw_state = 'tracking' if yaw_ready else waiting('A12')
                 print(f'ELBOW YAW D41 A12={yaw_adc} pickup={yaw_state} target_deg={yaw_deg}', flush=True)
                 next_report = start + .5
             stop.wait(max(0, .020 - (time.monotonic() - start)))
@@ -94,6 +99,57 @@ class PortView:
             self.lock.release()
 
 
+def snapshot(mega):
+    tag = b'S' + secrets.token_hex(4).encode()
+    mega.write(tag + b'\n')
+    reply = mega.read_until(b'\n', 80)
+    fields = reply.split()
+    if (not reply.endswith(b'\n') or len(fields) != 8 or fields[0] != tag
+            or not all(v.isdigit() for v in fields[1:])):
+        raise RuntimeError('Invalid snapshot; check port and flash updated master-slave firmware')
+    values = list(map(int, fields[1:]))
+    if any(v > limit for v, limit in zip(values, [1023]*4 + [180, 250, 180])):
+        raise RuntimeError('Out-of-range Mega snapshot')
+    return values
+
+
+def calibrate(a):
+    pots = a.calibrate == 'pots'
+    pins = ['A0', 'A4', 'A8', 'A12']
+    columns = pins if pots else ['D35_cmd_deg','D39_cmd_deg','D41_cmd_deg','RS00_encoder_deg']
+    samples = {pin: [] for pin in pins}
+    folder = CONFIG.parent / 'logs'
+    folder.mkdir(exist_ok=True)
+    path = folder / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%S.%fZ}-{a.calibrate}.csv"
+    with ExitStack() as stack:
+        log = stack.enter_context(path.open('x', newline='', buffering=1))
+        writer = csv.writer(log)
+        writer.writerow(['utc'] + columns)
+        print(f'Logging to {path}', flush=True)
+        mega = stack.enter_context(serial.Serial(a.pot_port, 115200, timeout=.3, exclusive=True, write_timeout=.2))
+        time.sleep(2)
+        mega.reset_input_buffer()
+        if not pots:
+            can = stack.enter_context(serial.Serial(a.motor_port, 921600, timeout=.02, exclusive=True, write_timeout=.2))
+            link = bridge.Link(can, a.motor_id, 253)
+        while True:
+            values = snapshot(mega)
+            if pots:
+                row = values[:4]
+                for pin, value in zip(pins, row):
+                    samples[pin].append(value)
+            else:
+                row = values[4:] + [round(math.degrees(bridge.position(link)), 3)]
+            writer.writerow([datetime.now(timezone.utc).isoformat()] + row)
+            print(' '.join(f'{k}={v}' for k,v in zip(columns,row)), flush=True)
+            if pots and len(samples['A0']) == 25:
+                centers = stationary_centers(samples)
+                save(centers)
+                print(f'Saved {centers} to {CONFIG}')
+                return
+            time.sleep(.2)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--pot-port', default='/dev/ttyACM0')
@@ -101,8 +157,22 @@ def main():
     p.add_argument('--motor-id', type=bridge.identifier, default=127)
     p.add_argument('--current', type=float, default=3.)
     p.add_argument('--accel-rad-s2', type=float, default=100.)
-    p.add_argument('--confirm-secured-load-rs00', action='store_true', required=True)
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--confirm-secured-load-rs00', action='store_true')
+    mode.add_argument('--calibrate', choices=('pots', 'positions'), help='capture neutral pots or monitor actuator positions')
     a = p.parse_args()
+    if a.calibrate:
+        if a.calibrate == 'positions' and (a.motor_id == 253 or Path(a.pot_port).resolve() == Path(a.motor_port).resolve()):
+            p.error('Use separate ports and a motor ID different from host 253')
+        try:
+            calibrate(a)
+        except (ValueError, OSError, RuntimeError) as exc:
+            p.exit(1, f'Calibration stopped: {exc}\n')
+        return
+    try:
+        centers = validate(json.loads(CONFIG.read_text()))
+    except (ValueError, OSError) as exc:
+        p.error(f'{CONFIG}: {exc}')
     bridge.check_current(a.current, True)
     bridge.acceleration_limit(angular=a.accel_rad_s2)
     if a.motor_id == 253 or Path(a.pot_port).resolve() == Path(a.motor_port).resolve():
@@ -111,14 +181,18 @@ def main():
     with serial.Serial(a.pot_port, 115200, timeout=.15, write_timeout=.1, exclusive=True) as mega:
         time.sleep(2)
         mega.reset_input_buffer()
+        command = f"C{centers['A8']:04d}{centers['A12']:04d}".encode()
+        mega.write(command + b'\n')
+        if mega.read_until(b'\n', 32).rstrip(b'\r\n') != command:
+            raise RuntimeError('Calibration not acknowledged; flash the updated master-slave sketch')
         view = PortView(mega, threading.Lock(), stop)
-        worker = threading.Thread(target=servo_loop, args=(view, stop, errors))
+        worker = threading.Thread(target=servo_loop, args=(view, stop, errors, centers))
         worker.start()
         try:
-            bridge.wait_for_center(view, pin='A0', center=PITCH_CENTER)
+            bridge.wait_for_center(view, pin='A0', center=centers['A0'])
             with serial.Serial(a.motor_port, 921600, timeout=.02, write_timeout=.2, exclusive=True) as can:
                 bridge.follow(view, bridge.Link(can, a.motor_id, 253), 135, current=a.current,
-                              accel=a.accel_rad_s2, secured=True, reverse=True, center=PITCH_CENTER)
+                              accel=a.accel_rad_s2, secured=True, reverse=True, center=centers['A0'])
         finally:
             stop.set()
             worker.join()

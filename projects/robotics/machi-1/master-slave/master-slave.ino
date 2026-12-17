@@ -4,7 +4,8 @@
 Servo servo;
 Servo elbow;
 Servo elbowPitch;
-constexpr int pitchMin=101, pitchCenter=180, pitchMax=180; // Default Servo calibration ends at 180.
+constexpr int pitchMin=0, pitchCenter=120, pitchMax=250; // Project 270-degree actuator command ceiling.
+int pitchPulse(int deg) { return 500 + (deg * 2000L + 135) / 270; }
 constexpr float deltaStep = 100.0f * 2000 / (1.5f * PI) * .020f * .020f;
 constexpr int rollMin=71, rollCenter=82, rollMax=139;
 constexpr int yawMin=0, yawCenter=26, yawMax=79;
@@ -19,13 +20,15 @@ byte used;
 bool discard;
 bool commanded;
 int elbowAdc=-1, elbowDegrees=pitchCenter;
-constexpr int elbowCenter=666, elbowBuffer=5;
+int elbowCenter, yawPotCenter;
+constexpr int elbowBuffer=5;
+bool calibrated=false;
 bool elbowReady=false;
 
 int yawAdc=-1, yawDegrees=yawCenter;
 bool yawReady=false;
 void updateYaw(unsigned long now, bool enabled) {
-  constexpr int low=681, high=691, sweepMin=455, sweepMax=902;
+  const int low=yawPotCenter-5, high=yawPotCenter+5, sweepMin=455, sweepMax=902;
   static unsigned long since;
   static bool timing=false;
   static int commandedDeg=yawCenter;
@@ -46,8 +49,9 @@ void updateYaw(unsigned long now, bool enabled) {
 }
 
 void updateElbow(unsigned long now, bool enabled) {
-  static float pos=servoPulse(pitchCenter), velocity=0, filtered=elbowCenter;
-  static int history[5]={elbowCenter,elbowCenter,elbowCenter,elbowCenter,elbowCenter}, accepted=elbowCenter, target=servoPulse(pitchCenter);
+  if (!calibrated) return;
+  static float pos=pitchPulse(pitchCenter), velocity=0, filtered=elbowCenter;
+  static int history[5]={elbowCenter,elbowCenter,elbowCenter,elbowCenter,elbowCenter}, accepted=elbowCenter, target=pitchPulse(pitchCenter);
   static byte index=0;
   static unsigned long since;
   static bool timing=false;
@@ -75,27 +79,51 @@ void updateElbow(unsigned long now, bool enabled) {
   if (abs(raw-elbowCenter)<=elbowBuffer) raw=elbowCenter;
   if (abs(raw-accepted)>=4 || raw==sweepMin || raw==elbowCenter || raw==sweepMax) {
     accepted=raw;
-    constexpr int edge=elbowCenter+elbowBuffer, span=sweepMax-edge;
-    elbowDegrees=raw<=edge ? pitchCenter : pitchCenter-((raw-edge)*long(pitchCenter-pitchMin)+span/2)/span;
-    target=servoPulse(elbowDegrees);
+    const int low=elbowCenter-elbowBuffer, high=elbowCenter+elbowBuffer;
+    elbowDegrees=raw<low ? map(raw,sweepMin,low,pitchMax,pitchCenter)
+           : raw>high ? map(raw,high,sweepMax,pitchCenter,pitchMin) : pitchCenter;
+    target=pitchPulse(elbowDegrees);
   }
   float error=target-pos;
   float n=fmaxf(1,ceilf((sqrtf(1+8*fabsf(error)/deltaStep)-1)/2));
   float desired=copysignf(fabsf(error)/n+deltaStep*(n-1)/2,error);
   velocity+=constrain(desired-velocity,-deltaStep,deltaStep);
-  pos=constrain(pos+velocity,servoPulse(pitchMin),servoPulse(pitchMax));
+  pos=constrain(pos+velocity,pitchPulse(pitchMin),pitchPulse(pitchMax));
   elbowPitch.writeMicroseconds(lroundf(pos));
 }
 
 void request() {
   if (used < 9) return;
+  if (line[0]=='C' && used==9 && !calibrated) {
+    int pitch=0, yaw=0;
+    for (byte i=1;i<=8;i++) {
+      if (!isdigit(line[i])) return;
+      int &value=i<=4 ? pitch : yaw;
+      value=value*10+line[i]-'0';
+    }
+    if (pitch<465 || pitch>985 || yaw<461 || yaw>896) return;
+    elbowCenter=pitch; yawPotCenter=yaw; calibrated=true;
+    Serial.write(line,9); Serial.println(); return;
+  }
   for (byte i=1; i<=8; ++i) if (!isxdigit(line[i])) return;
+  if (line[0]=='S' && used==9) {
+    Serial.write(line,9);
+    const byte pins[]={A0,A4,A8,A12};
+    for (byte pin : pins) {
+      analogRead(pin);
+      Serial.print(' '); Serial.print(analogRead(pin));
+    }
+    Serial.print(' '); Serial.print(servo.read());
+    Serial.print(' '); Serial.print(((elbowPitch.readMicroseconds()-500)*270L+1000)/2000);
+    Serial.print(' '); Serial.println(elbow.read());
+    return;
+  }
   if (line[0]=='?' && used==9) {
     analogRead(A0); // shoulder pitch; discard first sample after switching channels
     unsigned total=0;
     for (byte i=0;i<8;i++) total+=analogRead(A0);
     Serial.print(F("POT ")); Serial.write(line+1,8); Serial.print(' '); Serial.println((total+4)/8);
-  } else if (line[0]=='R' && (used==12 || used==13) && line[9]==' ') {
+  } else if (calibrated && line[0]=='R' && (used==12 || used==13) && line[9]==' ') {
     int deg=0;
     for (byte i=10;i<used;i++) {
       if (!isdigit(line[i])) return;
@@ -119,9 +147,8 @@ void setup() {
   servo.attach(35);
   elbow.attach(41);
   elbow.write(yawCenter);
-  // Match the tested D39 setup: default Servo endpoints and angle units.
-  elbowPitch.attach(39);
-  elbowPitch.write(constrain(pitchCenter,pitchMin,pitchMax));
+  elbowPitch.writeMicroseconds(pitchPulse(pitchCenter));
+  elbowPitch.attach(39,500,2500);
 }
 
 void loop() {
