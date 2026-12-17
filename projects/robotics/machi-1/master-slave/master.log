@@ -1,0 +1,687 @@
+
+ROLL A4=540 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=pending pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=-1 pickup=waiting (hold 471..481 for 500 ms) target_deg=26
+A0= 539 | Center knob at 538–548 | stable 1/5A0= 539 | Center knob at 538–548 | stable 2/5A0= 539 | Center knob at 538–548 | stable 3/5A0= 539 | Center knob at 538–548 | stable 4/5A0= 538 | Center knob at 538–548 | stable 5/5
+Centered. Keep the knob still during motor setup.
+Ready to control. Ctrl+C to disable.
+
+ROLL A4=539 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=668 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=482 pickup=waiting (hold 471..481 for 500 ms) target_deg=26
+
+ROLL A4=538 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=669 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=482 pickup=waiting (hold 471..481 for 500 ms) target_deg=26
+
+ROLL A4=535 pickup=tracking sent_deg=81 next_deg=81
+ELBOW PITCH D39 A8=661 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=495 pickup=waiting (hold 471..481 for 500 ms) target_deg=26
+
+ROLL A4=507 pickup=tracking sent_deg=88 next_deg=88
+ELBOW PITCH D39 A8=670 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=470 pickup=waiting (hold 471..481 for 500 ms) target_deg=26
+
+ROLL A4=500 pickup=tracking sent_deg=92 next_deg=90
+ELBOW PITCH D39 A8=668 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=467 pickup=waiting (hold 471..481 for 500 ms) target_deg=26
+
+ROLL A4=534 pickup=tracking sent_deg=82 next_deg=82
+ELBOW PITCH D39 A8=670 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=467 pickup=waiting (hold 471..481 for 500 ms) target_deg=26
+
+ROLL A4=536 pickup=tracking sent_deg=80 next_deg=82
+ELBOW PITCH D39 A8=772 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=472 pickup=waiting (hold 471..481 for 500 ms) target_deg=26
+
+ROLL A4=535 pickup=tracking sent_deg=81 next_deg=81
+ELBOW PITCH D39 A8=831 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=482 pickup=waiting (hold 471..481 for 500 ms) target_deg=26
+
+ROLL A4=532 pickup=tracking sent_deg=82 next_deg=82
+ELBOW PITCH D39 A8=942 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=476 pickup=waiting (hold 471..481 for 500 ms) target_deg=26
+
+ROLL A4=529 pickup=tracking sent_deg=84 next_deg=84
+ELBOW PITCH D39 A8=876 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=478 pickup=waiting (hold 471..481 for 500 ms) target_deg=26
+
+ROLL A4=524 pickup=tracking sent_deg=85 next_deg=85
+ELBOW PITCH D39 A8=653 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=464 pickup=waiting (hold 471..481 for 500 ms) target_deg=26
+
+ROLL A4=529 pickup=tracking sent_deg=83 next_deg=83
+ELBOW PITCH D39 A8=656 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=466 pickup=waiting (hold 471..481 for 500 ms) target_deg=26
+
+ROLL A4=542 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=774 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=478 pickup=waiting (hold 471..481 for 500 ms) target_deg=26
+
+ROLL A4=546 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=933 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=496 pickup=waiting (hold 471..481 for 500 ms) target_deg=26
+
+ROLL A4=541 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=742 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=478 pickup=waiting (hold 471..481 for 500 ms) target_deg=26
+
+ROLL A4=544 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=667 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=478 pickup=tracking target_deg=26
+
+ROLL A4=545 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=668 pickup=waiting (hold 658..668 for 500 ms) target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=479 pickup=tracking target_deg=26
+
+ROLL A4=545 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=667 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=478 pickup=tracking target_deg=26
+
+ROLL A4=545 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=668 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=404 pickup=tracking target_deg=37
+
+ROLL A4=547 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=658 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=339 pickup=tracking target_deg=47
+
+ROLL A4=543 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=667 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=441 pickup=tracking target_deg=31
+
+ROLL A4=548 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=666 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=583 pickup=tracking target_deg=7
+
+ROLL A4=540 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=665 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=631 pickup=tracking target_deg=0
+
+ROLL A4=541 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=666 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=537 pickup=tracking target_deg=16
+
+ROLL A4=547 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=664 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=393 pickup=tracking target_deg=38
+
+ROLL A4=545 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=655 pickup=tracking target_deg=121 commanded_us=1396
+ELBOW YAW D41 A12=330 pickup=tracking target_deg=48
+
+ROLL A4=543 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=663 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=458 pickup=tracking target_deg=28
+
+ROLL A4=547 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=663 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=476 pickup=tracking target_deg=26
+
+ROLL A4=542 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=661 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=475 pickup=tracking target_deg=26
+
+ROLL A4=542 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=664 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=474 pickup=tracking target_deg=26
+
+ROLL A4=541 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=675 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=472 pickup=tracking target_deg=26
+
+ROLL A4=534 pickup=tracking sent_deg=82 next_deg=82
+ELBOW PITCH D39 A8=700 pickup=tracking target_deg=116 commanded_us=1359
+ELBOW YAW D41 A12=472 pickup=tracking target_deg=26
+
+ROLL A4=524 pickup=tracking sent_deg=84 next_deg=84
+ELBOW PITCH D39 A8=707 pickup=tracking target_deg=116 commanded_us=1359
+ELBOW YAW D41 A12=476 pickup=tracking target_deg=26
+
+ROLL A4=520 pickup=tracking sent_deg=85 next_deg=85
+ELBOW PITCH D39 A8=860 pickup=tracking target_deg=89 commanded_us=1159
+ELBOW YAW D41 A12=475 pickup=tracking target_deg=26
+
+ROLL A4=520 pickup=tracking sent_deg=86 next_deg=85
+ELBOW PITCH D39 A8=925 pickup=tracking target_deg=71 commanded_us=1026
+ELBOW YAW D41 A12=483 pickup=tracking target_deg=26
+
+ROLL A4=513 pickup=tracking sent_deg=85 next_deg=87
+ELBOW PITCH D39 A8=677 pickup=tracking target_deg=110 commanded_us=1315
+ELBOW YAW D41 A12=469 pickup=tracking target_deg=27
+
+ROLL A4=529 pickup=tracking sent_deg=83 next_deg=83
+ELBOW PITCH D39 A8=671 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=463 pickup=tracking target_deg=28
+
+ROLL A4=552 pickup=tracking sent_deg=78 next_deg=78
+ELBOW PITCH D39 A8=670 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=465 pickup=tracking target_deg=27
+
+ROLL A4=540 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=670 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=463 pickup=tracking target_deg=28
+
+ROLL A4=544 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=668 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=465 pickup=tracking target_deg=27
+
+ROLL A4=538 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=670 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=465 pickup=tracking target_deg=27
+
+ROLL A4=536 pickup=tracking sent_deg=82 next_deg=82
+ELBOW PITCH D39 A8=751 pickup=tracking target_deg=107 commanded_us=1293
+ELBOW YAW D41 A12=454 pickup=tracking target_deg=29
+
+ROLL A4=525 pickup=tracking sent_deg=84 next_deg=84
+ELBOW PITCH D39 A8=790 pickup=tracking target_deg=98 commanded_us=1226
+ELBOW YAW D41 A12=434 pickup=tracking target_deg=32
+
+ROLL A4=547 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=786 pickup=tracking target_deg=97 commanded_us=1219
+ELBOW YAW D41 A12=483 pickup=tracking target_deg=26
+
+ROLL A4=578 pickup=tracking sent_deg=72 next_deg=72
+ELBOW PITCH D39 A8=786 pickup=tracking target_deg=98 commanded_us=1226
+ELBOW YAW D41 A12=491 pickup=tracking target_deg=25
+
+ROLL A4=542 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=805 pickup=tracking target_deg=95 commanded_us=1204
+ELBOW YAW D41 A12=446 pickup=tracking target_deg=30
+
+ROLL A4=544 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=741 pickup=tracking target_deg=103 commanded_us=1263
+ELBOW YAW D41 A12=436 pickup=tracking target_deg=32
+
+ROLL A4=544 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=717 pickup=tracking target_deg=110 commanded_us=1315
+ELBOW YAW D41 A12=450 pickup=tracking target_deg=30
+
+ROLL A4=548 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=706 pickup=tracking target_deg=114 commanded_us=1344
+ELBOW YAW D41 A12=444 pickup=tracking target_deg=31
+
+ROLL A4=544 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=735 pickup=tracking target_deg=110 commanded_us=1315
+ELBOW YAW D41 A12=433 pickup=tracking target_deg=32
+
+ROLL A4=519 pickup=tracking sent_deg=85 next_deg=85
+ELBOW PITCH D39 A8=777 pickup=tracking target_deg=101 commanded_us=1248
+ELBOW YAW D41 A12=354 pickup=tracking target_deg=44
+
+ROLL A4=524 pickup=tracking sent_deg=84 next_deg=84
+ELBOW PITCH D39 A8=810 pickup=tracking target_deg=96 commanded_us=1211
+ELBOW YAW D41 A12=365 pickup=tracking target_deg=43
+
+ROLL A4=549 pickup=tracking sent_deg=80 next_deg=79
+ELBOW PITCH D39 A8=883 pickup=tracking target_deg=83 commanded_us=1115
+ELBOW YAW D41 A12=417 pickup=tracking target_deg=35
+
+ROLL A4=555 pickup=tracking sent_deg=77 next_deg=77
+ELBOW PITCH D39 A8=892 pickup=tracking target_deg=77 commanded_us=1070
+ELBOW YAW D41 A12=466 pickup=tracking target_deg=27
+
+ROLL A4=574 pickup=tracking sent_deg=73 next_deg=73
+ELBOW PITCH D39 A8=910 pickup=tracking target_deg=76 commanded_us=1063
+ELBOW YAW D41 A12=499 pickup=tracking target_deg=23
+
+ROLL A4=561 pickup=tracking sent_deg=75 next_deg=76
+ELBOW PITCH D39 A8=934 pickup=tracking target_deg=73 commanded_us=1041
+ELBOW YAW D41 A12=516 pickup=tracking target_deg=20
+
+ROLL A4=544 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=987 pickup=tracking target_deg=63 commanded_us=967
+ELBOW YAW D41 A12=500 pickup=tracking target_deg=23
+
+ROLL A4=565 pickup=tracking sent_deg=75 next_deg=75
+ELBOW PITCH D39 A8=1002 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=528 pickup=tracking target_deg=17
+
+ROLL A4=566 pickup=tracking sent_deg=75 next_deg=75
+ELBOW PITCH D39 A8=920 pickup=tracking target_deg=68 commanded_us=1004
+ELBOW YAW D41 A12=505 pickup=tracking target_deg=22
+
+ROLL A4=523 pickup=tracking sent_deg=85 next_deg=85
+ELBOW PITCH D39 A8=820 pickup=tracking target_deg=89 commanded_us=1159
+ELBOW YAW D41 A12=454 pickup=tracking target_deg=29
+
+ROLL A4=533 pickup=tracking sent_deg=83 next_deg=83
+ELBOW PITCH D39 A8=848 pickup=tracking target_deg=90 commanded_us=1167
+ELBOW YAW D41 A12=438 pickup=tracking target_deg=32
+
+ROLL A4=574 pickup=tracking sent_deg=74 next_deg=74
+ELBOW PITCH D39 A8=904 pickup=tracking target_deg=77 commanded_us=1070
+ELBOW YAW D41 A12=496 pickup=tracking target_deg=24
+
+ROLL A4=592 pickup=tracking sent_deg=70 next_deg=70
+ELBOW PITCH D39 A8=931 pickup=tracking target_deg=72 commanded_us=1033
+ELBOW YAW D41 A12=541 pickup=tracking target_deg=15
+
+ROLL A4=558 pickup=tracking sent_deg=75 next_deg=77
+ELBOW PITCH D39 A8=906 pickup=tracking target_deg=74 commanded_us=1048
+ELBOW YAW D41 A12=494 pickup=tracking target_deg=24
+
+ROLL A4=525 pickup=tracking sent_deg=84 next_deg=84
+ELBOW PITCH D39 A8=804 pickup=tracking target_deg=91 commanded_us=1174
+ELBOW YAW D41 A12=434 pickup=tracking target_deg=32
+
+ROLL A4=542 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=845 pickup=tracking target_deg=90 commanded_us=1167
+ELBOW YAW D41 A12=431 pickup=tracking target_deg=33
+
+ROLL A4=581 pickup=tracking sent_deg=72 next_deg=72
+ELBOW PITCH D39 A8=908 pickup=tracking target_deg=76 commanded_us=1063
+ELBOW YAW D41 A12=486 pickup=tracking target_deg=26
+
+ROLL A4=585 pickup=tracking sent_deg=71 next_deg=71
+ELBOW PITCH D39 A8=910 pickup=tracking target_deg=75 commanded_us=1056
+ELBOW YAW D41 A12=483 pickup=tracking target_deg=26
+
+ROLL A4=577 pickup=tracking sent_deg=71 next_deg=73
+ELBOW PITCH D39 A8=927 pickup=tracking target_deg=73 commanded_us=1041
+ELBOW YAW D41 A12=469 pickup=tracking target_deg=27
+
+ROLL A4=534 pickup=tracking sent_deg=82 next_deg=82
+ELBOW PITCH D39 A8=1012 pickup=tracking target_deg=60 commanded_us=944
+ELBOW YAW D41 A12=457 pickup=tracking target_deg=29
+
+ROLL A4=523 pickup=tracking sent_deg=84 next_deg=84
+ELBOW PITCH D39 A8=980 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=375 pickup=tracking target_deg=41
+
+ROLL A4=523 pickup=tracking sent_deg=84 next_deg=84
+ELBOW PITCH D39 A8=909 pickup=tracking target_deg=73 commanded_us=1041
+ELBOW YAW D41 A12=367 pickup=tracking target_deg=42
+
+ROLL A4=566 pickup=tracking sent_deg=74 next_deg=74
+ELBOW PITCH D39 A8=852 pickup=tracking target_deg=82 commanded_us=1107
+ELBOW YAW D41 A12=448 pickup=tracking target_deg=30
+
+ROLL A4=585 pickup=tracking sent_deg=70 next_deg=70
+ELBOW PITCH D39 A8=783 pickup=tracking target_deg=96 commanded_us=1211
+ELBOW YAW D41 A12=543 pickup=tracking target_deg=15
+
+ROLL A4=574 pickup=tracking sent_deg=72 next_deg=73
+ELBOW PITCH D39 A8=826 pickup=tracking target_deg=95 commanded_us=1204
+ELBOW YAW D41 A12=532 pickup=tracking target_deg=17
+
+ROLL A4=535 pickup=tracking sent_deg=80 next_deg=82
+ELBOW PITCH D39 A8=910 pickup=tracking target_deg=77 commanded_us=1070
+ELBOW YAW D41 A12=420 pickup=tracking target_deg=34
+
+ROLL A4=512 pickup=tracking sent_deg=87 next_deg=87
+ELBOW PITCH D39 A8=906 pickup=tracking target_deg=75 commanded_us=1056
+ELBOW YAW D41 A12=411 pickup=tracking target_deg=36
+
+ROLL A4=520 pickup=tracking sent_deg=85 next_deg=85
+ELBOW PITCH D39 A8=827 pickup=tracking target_deg=88 commanded_us=1152
+ELBOW YAW D41 A12=406 pickup=tracking target_deg=36
+
+ROLL A4=527 pickup=tracking sent_deg=83 next_deg=83
+ELBOW PITCH D39 A8=912 pickup=tracking target_deg=78 commanded_us=1078
+ELBOW YAW D41 A12=430 pickup=tracking target_deg=33
+
+ROLL A4=558 pickup=tracking sent_deg=77 next_deg=77
+ELBOW PITCH D39 A8=958 pickup=tracking target_deg=68 commanded_us=1004
+ELBOW YAW D41 A12=490 pickup=tracking target_deg=25
+
+ROLL A4=599 pickup=tracking sent_deg=69 next_deg=68
+ELBOW PITCH D39 A8=932 pickup=tracking target_deg=67 commanded_us=996
+ELBOW YAW D41 A12=529 pickup=tracking target_deg=17
+
+ROLL A4=584 pickup=tracking sent_deg=71 next_deg=71
+ELBOW PITCH D39 A8=861 pickup=tracking target_deg=82 commanded_us=1107
+ELBOW YAW D41 A12=481 pickup=tracking target_deg=26
+
+ROLL A4=545 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=868 pickup=tracking target_deg=84 commanded_us=1122
+ELBOW YAW D41 A12=432 pickup=tracking target_deg=32
+
+ROLL A4=512 pickup=tracking sent_deg=87 next_deg=87
+ELBOW PITCH D39 A8=869 pickup=tracking target_deg=82 commanded_us=1107
+ELBOW YAW D41 A12=402 pickup=tracking target_deg=37
+
+ROLL A4=554 pickup=tracking sent_deg=78 next_deg=78
+ELBOW PITCH D39 A8=859 pickup=tracking target_deg=84 commanded_us=1122
+ELBOW YAW D41 A12=428 pickup=tracking target_deg=33
+
+ROLL A4=588 pickup=tracking sent_deg=69 next_deg=69
+ELBOW PITCH D39 A8=828 pickup=tracking target_deg=87 commanded_us=1144
+ELBOW YAW D41 A12=434 pickup=tracking target_deg=32
+
+ROLL A4=559 pickup=tracking sent_deg=76 next_deg=76
+ELBOW PITCH D39 A8=781 pickup=tracking target_deg=97 commanded_us=1219
+ELBOW YAW D41 A12=468 pickup=tracking target_deg=27
+
+ROLL A4=542 pickup=tracking sent_deg=82 next_deg=80
+ELBOW PITCH D39 A8=742 pickup=tracking target_deg=103 commanded_us=1263
+ELBOW YAW D41 A12=480 pickup=tracking target_deg=26
+
+ROLL A4=543 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=661 pickup=tracking target_deg=121 commanded_us=1396
+ELBOW YAW D41 A12=469 pickup=tracking target_deg=27
+
+ROLL A4=547 pickup=tracking sent_deg=78 next_deg=80
+ELBOW PITCH D39 A8=673 pickup=tracking target_deg=119 commanded_us=1381
+ELBOW YAW D41 A12=474 pickup=tracking target_deg=26
+
+ROLL A4=542 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=671 pickup=tracking target_deg=119 commanded_us=1381
+ELBOW YAW D41 A12=475 pickup=tracking target_deg=26
+
+ROLL A4=544 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=671 pickup=tracking target_deg=119 commanded_us=1381
+ELBOW YAW D41 A12=475 pickup=tracking target_deg=26
+
+ROLL A4=543 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=670 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=476 pickup=tracking target_deg=26
+
+ROLL A4=541 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=670 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=476 pickup=tracking target_deg=26
+
+ROLL A4=538 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=688 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=476 pickup=tracking target_deg=26
+
+ROLL A4=534 pickup=tracking sent_deg=81 next_deg=81
+ELBOW PITCH D39 A8=932 pickup=tracking target_deg=78 commanded_us=1078
+ELBOW YAW D41 A12=460 pickup=tracking target_deg=28
+
+ROLL A4=537 pickup=tracking sent_deg=82 next_deg=82
+ELBOW PITCH D39 A8=1017 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=514 pickup=tracking target_deg=20
+
+ROLL A4=569 pickup=tracking sent_deg=75 next_deg=75
+ELBOW PITCH D39 A8=1007 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=564 pickup=tracking target_deg=11
+
+ROLL A4=552 pickup=tracking sent_deg=78 next_deg=78
+ELBOW PITCH D39 A8=1009 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=537 pickup=tracking target_deg=16
+
+ROLL A4=587 pickup=tracking sent_deg=70 next_deg=70
+ELBOW PITCH D39 A8=1010 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=490 pickup=tracking target_deg=25
+
+ROLL A4=524 pickup=tracking sent_deg=85 next_deg=85
+ELBOW PITCH D39 A8=1012 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=599 pickup=tracking target_deg=4
+
+ROLL A4=564 pickup=tracking sent_deg=73 next_deg=75
+ELBOW PITCH D39 A8=1010 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=495 pickup=tracking target_deg=24
+
+ROLL A4=524 pickup=tracking sent_deg=84 next_deg=84
+ELBOW PITCH D39 A8=1023 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=608 pickup=tracking target_deg=2
+
+ROLL A4=559 pickup=tracking sent_deg=76 next_deg=76
+ELBOW PITCH D39 A8=1001 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=466 pickup=tracking target_deg=27
+
+ROLL A4=529 pickup=tracking sent_deg=84 next_deg=83
+ELBOW PITCH D39 A8=1004 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=625 pickup=tracking target_deg=0
+
+ROLL A4=559 pickup=tracking sent_deg=76 next_deg=76
+ELBOW PITCH D39 A8=997 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=484 pickup=tracking target_deg=26
+
+ROLL A4=525 pickup=tracking sent_deg=84 next_deg=84
+ELBOW PITCH D39 A8=1023 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=576 pickup=tracking target_deg=8
+
+ROLL A4=559 pickup=tracking sent_deg=76 next_deg=76
+ELBOW PITCH D39 A8=1014 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=514 pickup=tracking target_deg=20
+
+ROLL A4=536 pickup=tracking sent_deg=82 next_deg=82
+ELBOW PITCH D39 A8=995 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=436 pickup=tracking target_deg=32
+
+ROLL A4=574 pickup=tracking sent_deg=72 next_deg=73
+ELBOW PITCH D39 A8=1017 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=531 pickup=tracking target_deg=17
+
+ROLL A4=533 pickup=tracking sent_deg=84 next_deg=82
+ELBOW PITCH D39 A8=1001 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=468 pickup=tracking target_deg=27
+
+ROLL A4=571 pickup=tracking sent_deg=71 next_deg=74
+ELBOW PITCH D39 A8=1010 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=508 pickup=tracking target_deg=21
+
+ROLL A4=524 pickup=tracking sent_deg=85 next_deg=85
+ELBOW PITCH D39 A8=998 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=447 pickup=tracking target_deg=30
+
+ROLL A4=570 pickup=tracking sent_deg=75 next_deg=75
+ELBOW PITCH D39 A8=1023 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=563 pickup=tracking target_deg=11
+
+ROLL A4=521 pickup=tracking sent_deg=84 next_deg=84
+ELBOW PITCH D39 A8=1004 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=426 pickup=tracking target_deg=33
+
+ROLL A4=557 pickup=tracking sent_deg=77 next_deg=77
+ELBOW PITCH D39 A8=1023 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=559 pickup=tracking target_deg=11
+
+ROLL A4=545 pickup=tracking sent_deg=78 next_deg=80
+ELBOW PITCH D39 A8=1013 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=415 pickup=tracking target_deg=35
+
+ROLL A4=575 pickup=tracking sent_deg=73 next_deg=73
+ELBOW PITCH D39 A8=1023 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=568 pickup=tracking target_deg=10
+
+ROLL A4=572 pickup=tracking sent_deg=73 next_deg=73
+ELBOW PITCH D39 A8=1023 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=472 pickup=tracking target_deg=26
+
+ROLL A4=546 pickup=tracking sent_deg=82 next_deg=80
+ELBOW PITCH D39 A8=1023 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=536 pickup=tracking target_deg=16
+
+ROLL A4=565 pickup=tracking sent_deg=75 next_deg=75
+ELBOW PITCH D39 A8=1009 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=516 pickup=tracking target_deg=20
+
+ROLL A4=531 pickup=tracking sent_deg=82 next_deg=82
+ELBOW PITCH D39 A8=879 pickup=tracking target_deg=77 commanded_us=1070
+ELBOW YAW D41 A12=504 pickup=tracking target_deg=22
+
+ROLL A4=537 pickup=tracking sent_deg=81 next_deg=81
+ELBOW PITCH D39 A8=818 pickup=tracking target_deg=91 commanded_us=1174
+ELBOW YAW D41 A12=497 pickup=tracking target_deg=23
+
+ROLL A4=546 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=764 pickup=tracking target_deg=100 commanded_us=1241
+ELBOW YAW D41 A12=428 pickup=tracking target_deg=33
+
+ROLL A4=535 pickup=tracking sent_deg=80 next_deg=82
+ELBOW PITCH D39 A8=786 pickup=tracking target_deg=101 commanded_us=1248
+ELBOW YAW D41 A12=391 pickup=tracking target_deg=39
+
+ROLL A4=535 pickup=tracking sent_deg=82 next_deg=82
+ELBOW PITCH D39 A8=895 pickup=tracking target_deg=82 commanded_us=1107
+ELBOW YAW D41 A12=413 pickup=tracking target_deg=35
+
+ROLL A4=536 pickup=tracking sent_deg=80 next_deg=82
+ELBOW PITCH D39 A8=896 pickup=tracking target_deg=75 commanded_us=1056
+ELBOW YAW D41 A12=448 pickup=tracking target_deg=30
+
+ROLL A4=531 pickup=tracking sent_deg=82 next_deg=82
+ELBOW PITCH D39 A8=856 pickup=tracking target_deg=88 commanded_us=1152
+ELBOW YAW D41 A12=451 pickup=tracking target_deg=30
+
+ROLL A4=545 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=883 pickup=tracking target_deg=76 commanded_us=1063
+ELBOW YAW D41 A12=511 pickup=tracking target_deg=21
+
+ROLL A4=548 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=862 pickup=tracking target_deg=85 commanded_us=1130
+ELBOW YAW D41 A12=531 pickup=tracking target_deg=17
+
+ROLL A4=532 pickup=tracking sent_deg=84 next_deg=82
+ELBOW PITCH D39 A8=950 pickup=tracking target_deg=70 commanded_us=1019
+ELBOW YAW D41 A12=449 pickup=tracking target_deg=30
+
+ROLL A4=490 pickup=tracking sent_deg=92 next_deg=92
+ELBOW PITCH D39 A8=872 pickup=tracking target_deg=78 commanded_us=1078
+ELBOW YAW D41 A12=364 pickup=tracking target_deg=43
+
+ROLL A4=522 pickup=tracking sent_deg=83 next_deg=85
+ELBOW PITCH D39 A8=887 pickup=tracking target_deg=86 commanded_us=1137
+ELBOW YAW D41 A12=363 pickup=tracking target_deg=43
+
+ROLL A4=553 pickup=tracking sent_deg=78 next_deg=78
+ELBOW PITCH D39 A8=869 pickup=tracking target_deg=78 commanded_us=1078
+ELBOW YAW D41 A12=457 pickup=tracking target_deg=29
+
+ROLL A4=549 pickup=tracking sent_deg=78 next_deg=78
+ELBOW PITCH D39 A8=835 pickup=tracking target_deg=93 commanded_us=1189
+ELBOW YAW D41 A12=478 pickup=tracking target_deg=26
+
+ROLL A4=535 pickup=tracking sent_deg=82 next_deg=82
+ELBOW PITCH D39 A8=984 pickup=tracking target_deg=62 commanded_us=959
+ELBOW YAW D41 A12=563 pickup=tracking target_deg=11
+
+ROLL A4=566 pickup=tracking sent_deg=75 next_deg=75
+ELBOW PITCH D39 A8=944 pickup=tracking target_deg=70 commanded_us=1019
+ELBOW YAW D41 A12=601 pickup=tracking target_deg=3
+
+ROLL A4=520 pickup=tracking sent_deg=86 next_deg=86
+ELBOW PITCH D39 A8=965 pickup=tracking target_deg=65 commanded_us=981
+ELBOW YAW D41 A12=424 pickup=tracking target_deg=34
+
+ROLL A4=529 pickup=tracking sent_deg=83 next_deg=83
+ELBOW PITCH D39 A8=991 pickup=tracking target_deg=60 commanded_us=944
+ELBOW YAW D41 A12=291 pickup=tracking target_deg=54
+
+ROLL A4=546 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=991 pickup=tracking target_deg=59 commanded_us=937
+ELBOW YAW D41 A12=457 pickup=tracking target_deg=29
+
+ROLL A4=548 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=945 pickup=tracking target_deg=66 commanded_us=989
+ELBOW YAW D41 A12=508 pickup=tracking target_deg=21
+
+ROLL A4=536 pickup=tracking sent_deg=82 next_deg=82
+ELBOW PITCH D39 A8=849 pickup=tracking target_deg=85 commanded_us=1130
+ELBOW YAW D41 A12=482 pickup=tracking target_deg=26
+
+ROLL A4=542 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=980 pickup=tracking target_deg=66 commanded_us=989
+ELBOW YAW D41 A12=475 pickup=tracking target_deg=26
+
+ROLL A4=542 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=854 pickup=tracking target_deg=81 commanded_us=1100
+ELBOW YAW D41 A12=482 pickup=tracking target_deg=26
+
+ROLL A4=545 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=679 pickup=tracking target_deg=124 commanded_us=1419
+ELBOW YAW D41 A12=483 pickup=tracking target_deg=26
+
+ROLL A4=539 pickup=tracking sent_deg=78 next_deg=80
+ELBOW PITCH D39 A8=667 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=483 pickup=tracking target_deg=26
+
+ROLL A4=543 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=668 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=484 pickup=tracking target_deg=26
+
+ROLL A4=544 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=667 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=485 pickup=tracking target_deg=26
+
+ROLL A4=543 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=668 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=485 pickup=tracking target_deg=26
+
+ROLL A4=542 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=666 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=488 pickup=tracking target_deg=25
+
+ROLL A4=540 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=666 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=485 pickup=tracking target_deg=26
+
+ROLL A4=544 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=667 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=486 pickup=tracking target_deg=26
+
+ROLL A4=543 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=668 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=483 pickup=tracking target_deg=26
+
+ROLL A4=543 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=658 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=485 pickup=tracking target_deg=26
+
+ROLL A4=543 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=667 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=486 pickup=tracking target_deg=26
+
+ROLL A4=544 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=667 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=486 pickup=tracking target_deg=26
+
+ROLL A4=547 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=667 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=488 pickup=tracking target_deg=25
+
+ROLL A4=540 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=667 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=485 pickup=tracking target_deg=26
+
+ROLL A4=543 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=668 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=484 pickup=tracking target_deg=26
+
+ROLL A4=547 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=667 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=485 pickup=tracking target_deg=26
+
+ROLL A4=544 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=667 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=486 pickup=tracking target_deg=26
+
+ROLL A4=547 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=666 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=487 pickup=tracking target_deg=25
+
+ROLL A4=539 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=667 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=491 pickup=tracking target_deg=25
+
+ROLL A4=545 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=667 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=485 pickup=tracking target_deg=26
+
+ROLL A4=544 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=667 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=486 pickup=tracking target_deg=26
+
+ROLL A4=544 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=665 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=484 pickup=tracking target_deg=26
+
+ROLL A4=545 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=666 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=468 pickup=tracking target_deg=27
+
+ROLL A4=543 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=667 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=485 pickup=tracking target_deg=26
+
+ROLL A4=542 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=666 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=486 pickup=tracking target_deg=26
+
+ROLL A4=543 pickup=tracking sent_deg=80 next_deg=80
+ELBOW PITCH D39 A8=666 pickup=tracking target_deg=120 commanded_us=1389
+ELBOW YAW D41 A12=487 pickup=tracking target_deg=25

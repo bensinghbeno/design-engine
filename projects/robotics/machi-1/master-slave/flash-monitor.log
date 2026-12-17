@@ -1,0 +1,9 @@
+master-slave: arduino:avr:mega on /dev/ttyACM0
+Sketch uses 10134 bytes (3%) of program storage space. Maximum is 253952 bytes.
+Global variables use 483 bytes (5%) of dynamic memory, leaving 7709 bytes for local variables. Maximum is 8192 bytes.
+Cannot perform port reset: listing serial ports: lstat /dev/mqueue: permission denied
+Opening /dev/ttyACM0 at 115200 baud. Ctrl+C to exit.
+--- Miniterm on /dev/ttyACM0  115200,8,N,1 ---
+--- Quit: Ctrl+C | Menu: Ctrl+T | Help: Ctrl+T followed by Ctrl+H ---
+
+--- exit ---
