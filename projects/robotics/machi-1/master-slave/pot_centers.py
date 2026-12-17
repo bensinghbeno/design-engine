@@ -6,7 +6,7 @@ from statistics import median
 
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / 'pot-centers.json'
-LIMITS = {'A0': (6, 1017), 'A4': (240, 873), 'A8': (465, 985), 'A12': (461, 896)}
+LIMITS = {'A0': (6, 1017), 'A4': (460, 674), 'A8': (465, 985), 'A12': (461, 896)}
 
 
 def validate(centers):

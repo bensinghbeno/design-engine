@@ -1,17 +1,19 @@
 #include <Servo.h>
 #include <ctype.h>
 
-Servo servo;
-Servo elbow;
-Servo elbowPitch;
-constexpr int pitchMin=0, pitchCenter=120, pitchMax=250; // Project 270-degree actuator command ceiling.
+// Shoulder pitch (A0) uses the host-controlled RobStride, not a PWM servo.
+Servo shoulderRoll; // D35
+Servo elbowPitch;   // D39
+Servo elbowYaw;     // D41
+constexpr int shoulderRollMin=50, shoulderRollCenter=80, shoulderRollMax=100; // D35
+constexpr int elbowPitchMin=0, elbowPitchCenter=120, elbowPitchMax=250; // D39, 270-degree scale
+constexpr int elbowYawMin=0, elbowYawCenter=26, elbowYawMax=79; // D41
+
 int pitchPulse(int deg) { return 500 + (deg * 2000L + 135) / 270; }
 constexpr float deltaStep = 100.0f * 2000 / (1.5f * PI) * .020f * .020f;
-constexpr int rollMin=71, rollCenter=82, rollMax=139;
-constexpr int yawMin=0, yawCenter=26, yawMax=79;
 // Match the standalone calibration: default attach() and Servo.write(0..180).
 int servoPulse(int deg) { return map(deg, 0, 180, MIN_PULSE_WIDTH, MAX_PULSE_WIDTH); }
-const int rollParkUs = servoPulse(rollCenter);
+const int rollParkUs = servoPulse(shoulderRollCenter);
 float positionUs = rollParkUs, stepUs = 0;
 int targetUs = rollParkUs;
 unsigned long lastCommand, lastTick;
@@ -19,19 +21,19 @@ char line[16];
 byte used;
 bool discard;
 bool commanded;
-int elbowAdc=-1, elbowDegrees=pitchCenter;
+int elbowAdc=-1, elbowDegrees=elbowPitchCenter;
 int elbowCenter, yawPotCenter;
 constexpr int elbowBuffer=5;
 bool calibrated=false;
 bool elbowReady=false;
 
-int yawAdc=-1, yawDegrees=yawCenter;
+int yawAdc=-1, yawDegrees=elbowYawCenter;
 bool yawReady=false;
 void updateYaw(unsigned long now, bool enabled) {
   const int low=yawPotCenter-5, high=yawPotCenter+5, sweepMin=455, sweepMax=902;
   static unsigned long since;
   static bool timing=false;
-  static int commandedDeg=yawCenter;
+  static int commandedDeg=elbowYawCenter;
   if (!enabled) { timing=false; yawReady=false; return; }
   analogRead(A12); // Discard first conversion after switching channels.
   yawAdc=analogRead(A12);
@@ -42,16 +44,16 @@ void updateYaw(unsigned long now, bool enabled) {
     yawReady=true;
   }
   int raw=constrain(yawAdc,sweepMin,sweepMax);
-  yawDegrees=raw<low ? map(raw,sweepMin,low,yawMin,yawCenter)
-           : raw>high ? map(raw,high,sweepMax,yawCenter,yawMax) : yawCenter;
+  yawDegrees=raw<low ? map(raw,sweepMin,low,elbowYawMin,elbowYawCenter)
+           : raw>high ? map(raw,high,sweepMax,elbowYawCenter,elbowYawMax) : elbowYawCenter;
   commandedDeg+=constrain(yawDegrees-commandedDeg,-1,1); // At most one degree per tick.
-  elbow.write(commandedDeg);
+  elbowYaw.write(commandedDeg);
 }
 
 void updateElbow(unsigned long now, bool enabled) {
   if (!calibrated) return;
-  static float pos=pitchPulse(pitchCenter), velocity=0, filtered=elbowCenter;
-  static int history[5]={elbowCenter,elbowCenter,elbowCenter,elbowCenter,elbowCenter}, accepted=elbowCenter, target=pitchPulse(pitchCenter);
+  static float pos=pitchPulse(elbowPitchCenter), velocity=0, filtered=elbowCenter;
+  static int history[5]={elbowCenter,elbowCenter,elbowCenter,elbowCenter,elbowCenter}, accepted=elbowCenter, target=pitchPulse(elbowPitchCenter);
   static byte index=0;
   static unsigned long since;
   static bool timing=false;
@@ -80,15 +82,15 @@ void updateElbow(unsigned long now, bool enabled) {
   if (abs(raw-accepted)>=4 || raw==sweepMin || raw==elbowCenter || raw==sweepMax) {
     accepted=raw;
     const int low=elbowCenter-elbowBuffer, high=elbowCenter+elbowBuffer;
-    elbowDegrees=raw<low ? map(raw,sweepMin,low,pitchMax,pitchCenter)
-           : raw>high ? map(raw,high,sweepMax,pitchCenter,pitchMin) : pitchCenter;
+        elbowDegrees=raw<low ? map(raw,sweepMin,low,elbowPitchMax,elbowPitchCenter)
+          : raw>high ? map(raw,high,sweepMax,elbowPitchCenter,elbowPitchMin) : elbowPitchCenter;
     target=pitchPulse(elbowDegrees);
   }
   float error=target-pos;
   float n=fmaxf(1,ceilf((sqrtf(1+8*fabsf(error)/deltaStep)-1)/2));
   float desired=copysignf(fabsf(error)/n+deltaStep*(n-1)/2,error);
   velocity+=constrain(desired-velocity,-deltaStep,deltaStep);
-  pos=constrain(pos+velocity,pitchPulse(pitchMin),pitchPulse(pitchMax));
+  pos=constrain(pos+velocity,pitchPulse(elbowPitchMin),pitchPulse(elbowPitchMax));
   elbowPitch.writeMicroseconds(lroundf(pos));
 }
 
@@ -113,9 +115,9 @@ void request() {
       analogRead(pin);
       Serial.print(' '); Serial.print(analogRead(pin));
     }
-    Serial.print(' '); Serial.print(servo.read());
+    Serial.print(' '); Serial.print(shoulderRoll.read());
     Serial.print(' '); Serial.print(((elbowPitch.readMicroseconds()-500)*270L+1000)/2000);
-    Serial.print(' '); Serial.println(elbow.read());
+    Serial.print(' '); Serial.println(elbowYaw.read());
     return;
   }
   if (line[0]=='?' && used==9) {
@@ -129,7 +131,7 @@ void request() {
       if (!isdigit(line[i])) return;
       deg=10*deg+line[i]-'0';
     }
-    if (deg<rollMin || deg>rollMax) return;
+    if (deg<shoulderRollMin || deg>shoulderRollMax) return;
     targetUs=servoPulse(deg); lastCommand=millis();
     commanded=true;
     analogRead(A4);
@@ -143,11 +145,11 @@ void request() {
 
 void setup() {
   Serial.begin(115200);
-  servo.writeMicroseconds(targetUs);
-  servo.attach(35);
-  elbow.attach(41);
-  elbow.write(yawCenter);
-  elbowPitch.writeMicroseconds(pitchPulse(pitchCenter));
+  shoulderRoll.writeMicroseconds(targetUs);
+  shoulderRoll.attach(35);
+  elbowYaw.attach(41);
+  elbowYaw.write(elbowYawCenter);
+  elbowPitch.writeMicroseconds(pitchPulse(elbowPitchCenter));
   elbowPitch.attach(39,500,2500);
 }
 
@@ -169,6 +171,6 @@ void loop() {
   float n=fmaxf(1,ceilf((sqrtf(1+8*fabsf(error)/deltaStep)-1)/2));
   float desired=copysignf(fabsf(error)/n+deltaStep*(n-1)/2,error);
   stepUs+=constrain(desired-stepUs,-deltaStep,deltaStep);
-  positionUs=constrain(positionUs+stepUs,servoPulse(rollMin),servoPulse(rollMax));
-  servo.writeMicroseconds(lroundf(positionUs));
+  positionUs=constrain(positionUs+stepUs,servoPulse(shoulderRollMin),servoPulse(shoulderRollMax));
+  shoulderRoll.writeMicroseconds(lroundf(positionUs));
 }

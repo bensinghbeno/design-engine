@@ -18,22 +18,22 @@ import serial
 
 
 ROLL_BUFFER = 5
-ROLL_MIN_DEG, ROLL_NEUTRAL_DEG, ROLL_MAX_DEG = 71, 82, 139
+ROLL_MIN_DEG, ROLL_NEUTRAL_DEG, ROLL_MAX_DEG = 50, 80, 100
+ROLL_LOW_ADC, ROLL_HIGH_ADC = 454, 680
 
 
-def roll_offset(adc, center):
-    # Keep the existing 240/150-count travel on either side of neutral.
-    delta = adc - center
-    if abs(delta) <= ROLL_BUFFER:
-        return 0
-    return max(-240, min(150, delta))
+def roll_angle(adc, center):
+    adc = max(ROLL_LOW_ADC, min(ROLL_HIGH_ADC, adc))
+    if adc <= center:
+        return round(ROLL_NEUTRAL_DEG + (center-adc)*(ROLL_MAX_DEG-ROLL_NEUTRAL_DEG)/(center-ROLL_LOW_ADC))
+    return round(ROLL_NEUTRAL_DEG - (adc-center)*(ROLL_NEUTRAL_DEG-ROLL_MIN_DEG)/(ROLL_HIGH_ADC-center))
 
 
 def servo_loop(port, stop, errors, centers):
     def waiting(pin):
         return f'waiting (hold {centers[pin]-5}..{centers[pin]+5} for 500 ms)'
     ready = False
-    accepted = 0
+    accepted = centers['A4']
     target = ROLL_NEUTRAL_DEG
     next_report = 0.0
     last_elbow_state = None
@@ -53,14 +53,14 @@ def servo_loop(port, stop, errors, centers):
             elbow_adc, elbow_ready, elbow_deg, elbow_us = map(int, fields[4:8])
             yaw_adc, yaw_ready, yaw_deg = map(int, fields[9:])
             elbow_state = 'tracking' if elbow_ready else waiting('A8')
-            offset = roll_offset(adc, centers['A4'])
+            center = centers['A4']
             was_ready = ready
             sent_target = target
-            ready |= offset == 0
-            if ready and (abs(offset - accepted) >= 4 or offset in (-240, 0, 150)):
-                accepted = offset
-                target = ROLL_NEUTRAL_DEG + ((offset * (ROLL_NEUTRAL_DEG - ROLL_MIN_DEG) + 120) // 240 if offset <= 0
-                                             else (offset * (ROLL_MAX_DEG - ROLL_NEUTRAL_DEG) + 75) // 150)
+            ready |= abs(adc - center) <= ROLL_BUFFER
+            sample = center if abs(adc - center) <= ROLL_BUFFER else max(ROLL_LOW_ADC, min(ROLL_HIGH_ADC, adc))
+            if ready and (abs(sample - accepted) >= 4 or sample in (ROLL_LOW_ADC, center, ROLL_HIGH_ADC)):
+                accepted = sample
+                target = roll_angle(sample, center)
             if start >= next_report or ready != was_ready or elbow_state != last_elbow_state:
                 state = ('tracking' if ready else
                          f"waiting (move A4 to {centers['A4']-ROLL_BUFFER}..{centers['A4']+ROLL_BUFFER})")
