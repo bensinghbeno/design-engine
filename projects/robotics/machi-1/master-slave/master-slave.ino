@@ -6,7 +6,7 @@ Servo shoulderRoll; // D35
 Servo elbowPitch;   // D39
 Servo elbowYaw;     // D41
 constexpr int shoulderRollMin=50, shoulderRollCenter=80, shoulderRollMax=100; // D35
-constexpr int elbowPitchMin=0, elbowPitchCenter=120, elbowPitchMax=250; // D39, 270-degree scale
+constexpr int elbowPitchMin=59, elbowPitchCenter=120, elbowPitchMax=161; // D39, 270-degree scale
 constexpr int elbowYawMin=0, elbowYawCenter=26, elbowYawMax=79; // D41
 
 int pitchPulse(int deg) { return 500 + (deg * 2000L + 135) / 270; }

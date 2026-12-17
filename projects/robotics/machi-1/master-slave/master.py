@@ -108,7 +108,7 @@ def snapshot(mega):
             or not all(v.isdigit() for v in fields[1:])):
         raise RuntimeError('Invalid snapshot; check port and flash updated master-slave firmware')
     values = list(map(int, fields[1:]))
-    if any(v > limit for v, limit in zip(values, [1023]*4 + [180, 250, 180])):
+    if any(v > limit for v, limit in zip(values, [1023]*4 + [180, 260, 180])):
         raise RuntimeError('Out-of-range Mega snapshot')
     return values
 
