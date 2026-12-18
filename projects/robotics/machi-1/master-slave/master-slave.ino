@@ -13,7 +13,7 @@ constexpr int elbowYawMin=0, elbowYawMax=60; // D41
 constexpr int yawSweepMin=248, yawSweepMax=616, yawBuffer=5; // A12 ADC counts
 constexpr int gripperPressedDegrees=115;
 constexpr byte gripperButtonPin=34; // Normally open switch to GND.
-constexpr unsigned long gripperStepMs=40; // One degree per step in either direction.
+constexpr unsigned long gripperStepMs=7; // One degree per step in either direction.
 // Servo neutral positions (degrees). Potentiometer ADC centers are in pot-centers.json.
 constexpr int shoulderRollCenter=80;  // D35; keep master.py ROLL_NEUTRAL_DEG in sync.
 constexpr int elbowPitchCenter=120;   // D39, 270-degree scale
