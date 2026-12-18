@@ -5,10 +5,25 @@
 Servo shoulderRoll; // D35
 Servo elbowPitch;   // D39
 Servo elbowYaw;     // D41
+Servo gripper;      // D43, positional SG90
+constexpr byte gripperPin=43;
 constexpr int shoulderRollMin=50, shoulderRollCenter=80, shoulderRollMax=100; // D35
 constexpr int elbowPitchMin=59, elbowPitchCenter=120, elbowPitchMax=161; // D39, 270-degree scale
 constexpr int elbowYawMin=0, elbowYawCenter=26, elbowYawMax=60; // D41
 constexpr int yawSweepMin=248, yawSweepMax=616, yawBuffer=5; // A12 ADC counts
+constexpr int gripperStartDegrees=70, gripperPressedDegrees=145;
+constexpr byte gripperButtonPin=34; // Normally open switch to GND.
+constexpr unsigned long gripperStepMs=40; // One degree per step in either direction.
+
+void updateGripper(unsigned long now) {
+  static int angle=gripperStartDegrees;
+  static unsigned long lastStep=0;
+  int target=digitalRead(gripperButtonPin)==LOW ? gripperPressedDegrees : gripperStartDegrees;
+  if (angle==target || now-lastStep<gripperStepMs) return;
+  lastStep=now;
+  angle+=(angle<target ? 1 : -1);
+  gripper.write(angle);
+}
 
 int pitchPulse(int deg) { return 500 + (deg * 2000L + 135) / 270; }
 constexpr float deltaStep = 100.0f * 2000 / (1.5f * PI) * .020f * .020f;
@@ -146,6 +161,9 @@ void request() {
 
 void setup() {
   Serial.begin(115200);
+  pinMode(gripperButtonPin,INPUT_PULLUP);
+  gripper.attach(gripperPin,1000,2000);
+  gripper.write(gripperStartDegrees);
   shoulderRoll.writeMicroseconds(targetUs);
   shoulderRoll.attach(35);
   elbowYaw.attach(41);
@@ -164,6 +182,7 @@ void loop() {
   unsigned long now=millis();
   if (now-lastTick<20) return;
   lastTick=now;
+  updateGripper(now);
   updateElbow(now, commanded && now-lastCommand<=200);
   updateYaw(now, commanded && now-lastCommand<=200);
   // Park on host shutdown or link loss while servo power remains available.
