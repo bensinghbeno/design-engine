@@ -83,8 +83,8 @@ def moving_command(error, here_offset, span_rad, pot_velocity, accel):
     return math.copysign(min(abs(pot_velocity + catch_up), tracking_velocity(room, accel)), error)
 
 
-def wait_for_center(pot, pin='A1', center=POT_CENTER):
-    low, high = center - POT_DEADBAND, center + POT_DEADBAND
+def wait_for_center(pot, pin='A1', center=POT_CENTER, buffer=POT_DEADBAND):
+    low, high = center - buffer, center + buffer
     count = 0
     while count < 5:
         raw = sample(pot)

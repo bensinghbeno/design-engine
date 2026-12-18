@@ -18,6 +18,7 @@ import serial
 
 
 ROLL_BUFFER = 5
+PICKUP_BUFFER = 10  # ADC counts; match pickupBuffer in the Mega sketch.
 ROLL_MIN_DEG, ROLL_NEUTRAL_DEG, ROLL_MAX_DEG = 50, 80, 100
 ROLL_LOW_ADC, ROLL_HIGH_ADC = 454, 680
 
@@ -31,7 +32,7 @@ def roll_angle(adc, center):
 
 def servo_loop(port, stop, errors, centers):
     def waiting(pin):
-        return f'waiting (hold {centers[pin]-5}..{centers[pin]+5} for 500 ms)'
+        return f'waiting (hold {centers[pin]-PICKUP_BUFFER}..{centers[pin]+PICKUP_BUFFER} for 500 ms)'
     ready = False
     accepted = centers['A4']
     target = ROLL_NEUTRAL_DEG
@@ -56,14 +57,14 @@ def servo_loop(port, stop, errors, centers):
             center = centers['A4']
             was_ready = ready
             sent_target = target
-            ready |= abs(adc - center) <= ROLL_BUFFER
+            ready |= abs(adc - center) <= PICKUP_BUFFER
             sample = center if abs(adc - center) <= ROLL_BUFFER else max(ROLL_LOW_ADC, min(ROLL_HIGH_ADC, adc))
             if ready and (abs(sample - accepted) >= 4 or sample in (ROLL_LOW_ADC, center, ROLL_HIGH_ADC)):
                 accepted = sample
                 target = roll_angle(sample, center)
             if start >= next_report or ready != was_ready or elbow_state != last_elbow_state:
                 state = ('tracking' if ready else
-                         f"waiting (move A4 to {centers['A4']-ROLL_BUFFER}..{centers['A4']+ROLL_BUFFER})")
+                         f"waiting (move A4 to {centers['A4']-PICKUP_BUFFER}..{centers['A4']+PICKUP_BUFFER})")
                 print(f'\nROLL A4={adc} pickup={state} sent_deg={sent_target} next_deg={target}', flush=True)
                 print(f'ELBOW PITCH D39 A8={elbow_adc if elbow_adc != -1 else "pending"} pickup={elbow_state} '
                       f'target_deg={elbow_deg} commanded_us={elbow_us}', flush=True)
@@ -189,7 +190,7 @@ def main():
         worker = threading.Thread(target=servo_loop, args=(view, stop, errors, centers))
         worker.start()
         try:
-            bridge.wait_for_center(view, pin='A0', center=centers['A0'])
+            bridge.wait_for_center(view, pin='A0', center=centers['A0'], buffer=PICKUP_BUFFER)
             with serial.Serial(a.motor_port, 921600, timeout=.02, write_timeout=.2, exclusive=True) as can:
                 bridge.follow(view, bridge.Link(can, a.motor_id, 253), 135, current=a.current,
                               accel=a.accel_rad_s2, secured=True, reverse=True, center=centers['A0'])

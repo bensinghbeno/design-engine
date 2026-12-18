@@ -7,13 +7,18 @@ Servo elbowPitch;   // D39
 Servo elbowYaw;     // D41
 Servo gripper;      // D43, positional SG90
 constexpr byte gripperPin=43;
-constexpr int shoulderRollMin=50, shoulderRollCenter=80, shoulderRollMax=100; // D35
-constexpr int elbowPitchMin=59, elbowPitchCenter=120, elbowPitchMax=161; // D39, 270-degree scale
-constexpr int elbowYawMin=0, elbowYawCenter=26, elbowYawMax=60; // D41
+constexpr int shoulderRollMin=50, shoulderRollMax=100; // D35
+constexpr int elbowPitchMin=59, elbowPitchMax=161; // D39, 270-degree scale
+constexpr int elbowYawMin=0, elbowYawMax=60; // D41
 constexpr int yawSweepMin=248, yawSweepMax=616, yawBuffer=5; // A12 ADC counts
-constexpr int gripperStartDegrees=70, gripperPressedDegrees=145;
+constexpr int gripperPressedDegrees=115;
 constexpr byte gripperButtonPin=34; // Normally open switch to GND.
 constexpr unsigned long gripperStepMs=40; // One degree per step in either direction.
+// Servo neutral positions (degrees). Potentiometer ADC centers are in pot-centers.json.
+constexpr int shoulderRollCenter=80;  // D35; keep master.py ROLL_NEUTRAL_DEG in sync.
+constexpr int elbowPitchCenter=120;   // D39, 270-degree scale
+constexpr int elbowYawCenter=26;      // D41
+constexpr int gripperStartDegrees=50; // D43, button released
 
 void updateGripper(unsigned long now) {
   static int angle=gripperStartDegrees;
@@ -40,6 +45,7 @@ bool commanded;
 int elbowAdc=-1, elbowDegrees=elbowPitchCenter;
 int elbowCenter, yawPotCenter;
 constexpr int elbowBuffer=5;
+constexpr int pickupBuffer=10; // Startup only, in ADC counts.
 bool calibrated=false;
 bool elbowReady=false;
 
@@ -54,7 +60,7 @@ void updateYaw(unsigned long now, bool enabled) {
   analogRead(A12); // Discard first conversion after switching channels.
   yawAdc=analogRead(A12);
   if (!yawReady) {
-    if (now<1000 || yawAdc<low || yawAdc>high) { timing=false; return; }
+    if (now<1000 || abs(yawAdc-yawPotCenter)>pickupBuffer) { timing=false; return; }
     if (!timing) { timing=true; since=now; }
     if (now-since<500) return;
     yawReady=true;
@@ -78,7 +84,7 @@ void updateElbow(unsigned long now, bool enabled) {
   int raw=analogRead(A8);
   elbowAdc=raw;
   if (!elbowReady) {
-    if (now<1000 || abs(raw-elbowCenter)>elbowBuffer) { timing=false; return; }
+    if (now<1000 || abs(raw-elbowCenter)>pickupBuffer) { timing=false; return; }
     if (!timing) { timing=true; since=now; }
     if (now-since>=500) elbowReady=true;
     return;
