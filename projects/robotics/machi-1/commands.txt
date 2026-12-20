@@ -49,3 +49,7 @@ Notes:
 2) D35 - Center 82 Degrees [Deadband: 0-70, 140-270]
 3) D39 - Startup/neutral command 180 degrees (1833 us nominal); no excluded shaft-angle bands. Command range 0-250 on the project 270-degree scale. A8 pickup protection retained.
 4) D41 - Center 26 degrees [Deadband: 80 -270]
+
+
+Last:
+python3 -u ./master.py --limited --confirm-secured-load-rs00 2>&1 | tee master.log

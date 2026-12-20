@@ -8,30 +8,39 @@ Servo elbowYaw;     // D41
 Servo elbowRoll;    // D36, 270-degree scale
 constexpr int elbowRollNeutral=135;
 constexpr int elbowRollTravel=125; // D36: 135 degrees +/- 125 = 10..260 degrees.
-Servo gripper;      // D43, positional SG90
-constexpr byte gripperPin=43;
+Servo wristPitch;   // D43, positional servo
+constexpr byte wristPitchPin=43;
 constexpr int shoulderRollMin=50, shoulderRollMax=100; // D35
 constexpr int elbowPitchMin=59, elbowPitchMax=161; // D39, 270-degree scale
 constexpr int elbowYawMin=0, elbowYawMax=60; // D41
 constexpr int neutralBuffer=20; // Inclusive ADC counts either side of each pot center.
 constexpr int yawSweepMin=248, yawSweepMax=616, yawBuffer=neutralBuffer;
-constexpr int gripperPressedDegrees=135;
-constexpr byte gripperButtonPin=34; // Normally open switch to GND.
-constexpr unsigned long gripperStepMs=7; // One degree per step in either direction.
+constexpr int wristMin=0, wristMax=180;
+int wristPotCenter=-1;
 // Servo neutral positions (degrees). Potentiometer ADC centers are in pot-centers.json.
 constexpr int shoulderRollCenter=80;  // D35; keep master.py ROLL_NEUTRAL_DEG in sync.
 constexpr int elbowPitchCenter=120;   // D39, 270-degree scale
 constexpr int elbowYawCenter=26;      // D41
-constexpr int gripperStartDegrees=60; // D43, button released
+constexpr int wristStartDegrees=wristMax; // D43 neutral is the upper endpoint.
 
-void updateGripper(unsigned long now) {
-  static int angle=gripperStartDegrees;
-  static unsigned long lastStep=0;
-  int target=digitalRead(gripperButtonPin)==LOW ? gripperPressedDegrees : gripperStartDegrees;
-  if (angle==target || now-lastStep<gripperStepMs) return;
-  lastStep=now;
+void updateWristPitch(unsigned long now, bool enabled) {
+  static int angle=wristStartDegrees;
+  static bool ready=false, timing=false;
+  static unsigned long since=0;
+  if (!enabled) { ready=timing=false; return; }
+  analogRead(A5);
+  int raw=analogRead(A5), low=wristPotCenter-neutralBuffer, high=wristPotCenter+neutralBuffer;
+  if (!ready) {
+    if (raw<low || raw>high) { timing=false; return; }
+    if (!timing) { timing=true; since=now; }
+    if (now-since<500) return;
+    ready=true;
+  }
+  // Increasing A5 increases pitch; at or above the neutral band, hold 180.
+  int target=raw<low ? map(raw,0,low,wristMin,wristMax) : wristStartDegrees;
+  if (angle==target) return;
   angle+=(angle<target ? 1 : -1);
-  gripper.write(angle);
+  wristPitch.write(angle);
 }
 
 int pitchPulse(int deg) { return 500 + (deg * 2000L + 135) / 270; }
@@ -59,12 +68,14 @@ void attachSelected(byte mask) {
   if (mask&2) { elbowPitch.writeMicroseconds(pitchPulse(elbowPitchCenter)); elbowPitch.attach(39,500,2500); }
   if (mask&4) { elbowYaw.write(elbowYawCenter); elbowYaw.attach(41); }
   if (mask&8) { elbowRoll.writeMicroseconds(pitchPulse(elbowRollNeutral)); elbowRoll.attach(36,500,2500); }
-  if (!limited || (mask&16)) { gripper.writeMicroseconds(map(gripperStartDegrees,0,180,1000,2000)); gripper.attach(gripperPin,1000,2000); gripper.write(gripperStartDegrees); }
+  if (!limited || (mask&16)) { wristPitch.writeMicroseconds(map(wristStartDegrees,0,180,1000,2000)); wristPitch.attach(wristPitchPin,1000,2000); wristPitch.write(wristStartDegrees); }
 }
 bool elbowReady=false;
 
 int yawAdc=-1, yawDegrees=elbowYawCenter;
 bool yawReady=false;
+int rollAdc=-1, rollTarget=elbowRollNeutral, rollCommand=elbowRollNeutral;
+bool rollPicked=false;
 void updateElbowRoll(unsigned long now, bool enabled) {
   static int angle=elbowRollNeutral, samples[3];
   static byte index=0;
@@ -75,6 +86,7 @@ void updateElbowRoll(unsigned long now, bool enabled) {
   else {
     analogRead(A1); // Discard the first conversion after switching channels.
     int raw=analogRead(A1);
+    rollAdc=raw;
     samples[index]=raw; index=(index+1)%3;
     if (!ready) {
       if (abs(raw-elbowRollPotCenter)>pickupBuffer || angle!=elbowRollNeutral) timing=false;
@@ -90,6 +102,7 @@ void updateElbowRoll(unsigned long now, bool enabled) {
     }
   }
   angle+=constrain(target-angle,-1,1);
+  rollPicked=ready; rollTarget=target; rollCommand=angle;
   elbowRoll.writeMicroseconds(pitchPulse(angle));
 }
 
@@ -159,14 +172,14 @@ void updateElbow(unsigned long now, bool enabled) {
 }
 
 void request() {
-  if (line[0]=='K' && used==5 && !calibrated) {
+  if ((line[0]=='K' || line[0]=='W') && used==5 && !calibrated) {
     int center=0;
     for (byte i=1;i<5;i++) {
       if (!isdigit(line[i])) return;
       center=center*10+line[i]-'0';
     }
     if (center<=neutralBuffer || center>=1023-neutralBuffer) return;
-    elbowRollPotCenter=center;
+    if (line[0]=='K') elbowRollPotCenter=center; else wristPotCenter=center;
     Serial.write(line,used); Serial.println(); return;
   }
   if (used < 9) return;
@@ -175,9 +188,9 @@ void request() {
     const byte pins[]={A4,A8,A12,A1,A0};
     for (byte pin:pins) { analogRead(pin); Serial.print(' '); Serial.print(analogRead(pin)); }
     Serial.print(' '); Serial.print(elbowRollPotCenter);
-    Serial.print(' '); Serial.println(digitalRead(gripperButtonPin)==HIGH ? 1 : 0); return;
+    analogRead(A5); Serial.print(' '); Serial.println(analogRead(A5)); return;
   }
-  if (line[0]=='C' && (used==9 || ((used==10 || (used==11 && line[10]=='G')) && isxdigit(line[9]))) && !calibrated && elbowRollPotCenter>=0) {
+  if (line[0]=='C' && (used==9 || ((used==10 || (used==11 && line[10]=='G')) && isxdigit(line[9]))) && !calibrated && elbowRollPotCenter>=0 && wristPotCenter>=0) {
     int pitch=0, yaw=0;
     for (byte i=1;i<=8;i++) {
       if (!isdigit(line[i])) return;
@@ -188,14 +201,14 @@ void request() {
     elbowCenter=pitch; yawPotCenter=yaw; calibrated=true;
     limited=used!=9;
     byte mask=limited ? (isdigit(line[9]) ? line[9]-'0' : tolower(line[9])-'a'+10) : 15;
-    if (used==11 && digitalRead(gripperButtonPin)==HIGH) mask|=16;
+    if (used==11) mask|=16;
     attachSelected(mask); lastCommand=millis();
     Serial.write(line,used); Serial.println(); return;
   }
   for (byte i=1; i<=8; ++i) if (!isxdigit(line[i])) return;
   if (line[0]=='S' && used==9) {
     Serial.write(line,9);
-    const byte pins[]={A0,A1,A4,A8,A12};
+    const byte pins[]={A0,A1,A4,A8,A12,A5};
     for (byte pin : pins) {
       analogRead(pin);
       Serial.print(' '); Serial.print(analogRead(pin));
@@ -224,13 +237,14 @@ void request() {
     Serial.print(F(" A8 ")); Serial.print(elbowAdc); Serial.print(' '); Serial.print(int(elbowReady));
     Serial.print(' '); Serial.print(elbowDegrees); Serial.print(' '); Serial.print(elbowPitch.readMicroseconds());
     Serial.print(F(" A12 ")); Serial.print(yawAdc); Serial.print(' '); Serial.print(int(yawReady));
-    Serial.print(' '); Serial.println(yawDegrees);
+    Serial.print(' '); Serial.print(yawDegrees);
+    Serial.print(F(" A1 ")); Serial.print(rollAdc); Serial.print(' '); Serial.print(int(rollPicked));
+    Serial.print(' '); Serial.print(rollTarget); Serial.print(' '); Serial.println(rollCommand);
   }
 }
 
 void setup() {
   Serial.begin(115200);
-  pinMode(gripperButtonPin,INPUT_PULLUP);
   // No PWM until the host explicitly selects the session's actuators.
 }
 
@@ -250,10 +264,10 @@ void loop() {
     if (elbowPitch.attached()) elbowPitch.detach();
     if (elbowYaw.attached()) elbowYaw.detach();
     if (elbowRoll.attached()) elbowRoll.detach();
-    if (gripper.attached()) gripper.detach();
+    if (wristPitch.attached()) wristPitch.detach();
     servoMask=0; // Latched off until board reset.
   }
-  if (!limited || (servoMask&16)) updateGripper(now);
+  if (!limited || (servoMask&16)) updateWristPitch(now, commanded && now-lastCommand<=200);
   if (servoMask&2) updateElbow(now, commanded && now-lastCommand<=200);
   if (servoMask&4) updateYaw(now, commanded && now-lastCommand<=200);
   if (servoMask&8) updateElbowRoll(now, commanded && now-lastCommand<=200);

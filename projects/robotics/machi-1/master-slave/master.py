@@ -2,7 +2,8 @@
 import argparse
 import json
 import csv
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stdout, redirect_stderr
+import traceback
 from datetime import datetime, timezone
 from pot_centers import CONFIG, validate, stationary_centers, save
 import math
@@ -42,16 +43,17 @@ def servo_loop(port, stop, errors, centers, selected=None):
             start = time.monotonic()
             tag = secrets.token_hex(4).encode()
             port.write(b'R' + tag + b' ' + str(target).encode() + b'\n')
-            line = port.read_until(b'\n', 64)
+            line = port.read_until(b'\n', 112)
             fields = line.split()
-            if (not line.endswith(b'\n') or len(fields) != 12 or fields[:2] != [b'A4', tag]
+            if (not line.endswith(b'\n') or len(fields) not in (12,17) or fields[:2] != [b'A4', tag]
+                    or (len(fields)==17 and (fields[12]!=b'A1' or fields[14] not in (b'0',b'1')))
                     or fields[8] != b'A12' or fields[10] not in (b'0', b'1')
                     or fields[3] != b'A8' or fields[5] not in (b'0', b'1')
                     or not fields[2].isdigit() or int(fields[2]) > 1023):
                 raise RuntimeError(f'Invalid or missing A4 roll reply: {line!r}')
             adc = int(fields[2])
             elbow_adc, elbow_ready, elbow_deg, elbow_us = map(int, fields[4:8])
-            yaw_adc, yaw_ready, yaw_deg = map(int, fields[9:])
+            yaw_adc, yaw_ready, yaw_deg = map(int, fields[9:12])
             elbow_state = 'tracking' if elbow_ready else waiting('A8')
             center = centers['A4']
             was_ready = ready
@@ -74,6 +76,12 @@ def servo_loop(port, stop, errors, centers, selected=None):
                 if selected is None or 'A12' in selected:
                     print(f'ELBOW YAW D41 A12={yaw_adc} pickup={yaw_state} target_deg={yaw_deg}', flush=True)
                 next_report = start + .5
+                if selected is None or 'A1' in selected:
+                    if len(fields)==17:
+                        raw, picked, goal, cmd = map(int, fields[13:])
+                        print(f'ELBOW ROLL D36 A1={raw} pickup={"tracking" if picked else waiting("A1")} target_deg={goal} commanded_deg={cmd}', flush=True)
+                    else:
+                        print('ELBOW ROLL D36: runtime telemetry unavailable on installed firmware', flush=True)
             stop.wait(max(0, .020 - (time.monotonic() - start)))
     except Exception as exc:
         errors.append(exc)
@@ -107,18 +115,18 @@ def snapshot(mega):
     mega.write(tag + b'\n')
     reply = mega.read_until(b'\n', 80)
     fields = reply.split()
-    if (not reply.endswith(b'\n') or len(fields) != 9 or fields[0] != tag
+    if (not reply.endswith(b'\n') or len(fields) != 10 or fields[0] != tag
             or not all(v.isdigit() for v in fields[1:])):
         raise RuntimeError('Invalid snapshot; check port and flash updated master-slave firmware')
     values = list(map(int, fields[1:]))
-    if any(v > limit for v, limit in zip(values, [1023]*5 + [180, 260, 180])):
+    if any(v > limit for v, limit in zip(values, [1023]*6 + [180, 260, 180])):
         raise RuntimeError('Out-of-range Mega snapshot')
     return values
 
 
 def calibrate(a):
     pots = a.calibrate == 'pots'
-    pins = ['A0', 'A1', 'A4', 'A8', 'A12']
+    pins = ['A0', 'A1', 'A4', 'A8', 'A12', 'A5']
     columns = pins if pots else ['D35_cmd_deg','D39_cmd_deg','D41_cmd_deg','RS00_encoder_deg']
     samples = {pin: [] for pin in pins}
     folder = CONFIG.parent / 'logs'
@@ -157,24 +165,33 @@ LIMITED_PINS = ('A4', 'A8', 'A12', 'A1', 'A0')  # First four match Mega mask bit
 
 
 def neutral_selection(mega, centers):
-    eligible = set(LIMITED_PINS) | {'D34'}
+    ranges = {}
+    eligible = set(LIMITED_PINS) | {'A5'}
     start = time.monotonic()
     while True:
         tag = b'N' + secrets.token_hex(4).encode()
         mega.write(tag + b'\n')
         reply = mega.read_until(b'\n', 80)
         fields = reply.split()
-        if (not reply.endswith(b'\n') or len(fields) != 8 or fields[0] != tag or fields[7] not in (b'0', b'1')
+        if (not reply.endswith(b'\n') or len(fields) != 8 or fields[0] != tag
                 or not all(v.isdigit() and int(v) <= 1023 for v in fields[1:])):
             raise RuntimeError('Invalid passive preflight reply; reset Mega and flash updated firmware')
         if int(fields[6]) != centers['A1']:
             raise RuntimeError('Mega A1 center does not match configured center')
-        for pin, raw in zip(LIMITED_PINS, fields[1:6]):
-            if abs(int(raw)-centers[pin]) > (bridge.POT_DEADBAND if pin == 'A0' else PICKUP_BUFFER):
+        for pin, value in zip((*LIMITED_PINS,'A5'), (*fields[1:6],fields[7])):
+            raw = int(value)
+            low, high, first_bad = ranges.get(pin, (raw, raw, None))
+            buffer = bridge.POT_DEADBAND if pin == 'A0' else PICKUP_BUFFER
+            if abs(raw-centers[pin]) > buffer:
                 eligible.discard(pin)
-        if fields[7] == b'0':
-            eligible.discard('D34')
+                if first_bad is None:
+                    first_bad = raw
+            ranges[pin] = min(low, raw), max(high, raw), first_bad
         if time.monotonic()-start >= .5:
+            for pin,(low,high,bad) in ranges.items():
+                margin = bridge.POT_DEADBAND if pin=='A0' else PICKUP_BUFFER
+                print(f'PREFLIGHT {pin}: observed={low}..{high} allowed={centers[pin]-margin}..{centers[pin]+margin} '
+                      + ('neutral' if bad is None else f'skipped: first outside={bad}'), flush=True)
             return eligible
         time.sleep(.02)
 
@@ -215,21 +232,22 @@ def main():
     with serial.Serial(a.pot_port, 115200, timeout=.15, write_timeout=.1, exclusive=True) as mega:
         time.sleep(2)
         mega.reset_input_buffer()
-        roll_config = f"K{centers['A1']:04d}".encode()
-        mega.write(roll_config + b'\n')
-        if mega.read_until(b'\n', 16).strip() != roll_config:
-            raise RuntimeError('A1 calibration not acknowledged; flash updated firmware')
+        for prefix, pin in [('K','A1'), ('W','A5')]:
+            config = f'{prefix}{centers[pin]:04d}'.encode()
+            mega.write(config + b'\n')
+            if mega.read_until(b'\n', 16).strip() != config:
+                raise RuntimeError(f'{pin} calibration not acknowledged; flash updated firmware')
         command = f"C{centers['A8']:04d}{centers['A12']:04d}".encode()
         selected = None
         if a.limited:
             selected = neutral_selection(mega, centers)
-            for pin, actuator in zip((*LIMITED_PINS, 'D34'), ('D35','D39','D41','D36','RS00','D43 gripper')):
+            for pin, actuator in zip((*LIMITED_PINS, 'A5'), ('D35','D39','D41','D36','RS00','D43 wrist pitch')):
                 print(f'{pin} → {actuator}: {"selected" if pin in selected else "skipped"}', flush=True)
             if not selected:
                 print('No eligible actuators; exiting without enabling outputs.')
                 return
             command += format(sum(1 << i for i,pin in enumerate(LIMITED_PINS[:4]) if pin in selected), 'x').encode()
-            if 'D34' in selected:
+            if 'A5' in selected:
                 command += b'G'
         mega.write(command + b'\n')
         if mega.read_until(b'\n', 32).rstrip(b'\r\n') != command:
@@ -273,8 +291,29 @@ def main():
                 raise errors[0]
 
 
+class Tee:
+    def __init__(self, console, log):
+        self.console, self.log = console, log
+
+    def write(self, text):
+        self.log.write(text)
+        return self.console.write(text)
+
+    def flush(self):
+        self.log.flush()
+        self.console.flush()
+
+
 if __name__ == '__main__':
-    try:
-        main()
-    except KeyboardInterrupt:
-        pass
+    folder = CONFIG.parent / 'logs'
+    folder.mkdir(exist_ok=True)
+    path = folder / f'{datetime.now(timezone.utc):%Y%m%dT%H%M%S.%fZ}-master.log'
+    with path.open('x', buffering=1) as log, redirect_stdout(Tee(sys.stdout, log)), redirect_stderr(Tee(sys.stderr, log)):
+        print(f'Run log: {path}', flush=True)
+        try:
+            main()
+        except KeyboardInterrupt:
+            print('Stopped by operator.', flush=True)
+        except Exception:
+            traceback.print_exc()
+            sys.exit(1)

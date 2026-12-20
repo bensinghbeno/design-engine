@@ -1,7 +1,7 @@
 // Passive Mega ADC test. Change these pins to match the potentiometer wipers.
-const byte pins[] = {A0, A1, A4, A8, A12};
+const byte pins[] = {A0, A1, A4, A8, A12, A5};
 // Rounded raw means from the uninterrupted four-pin capture (after CSV header).
-const int centers[] = {539, -1, 549, 666, 686}; // A1 has no measured center yet.
+const int centers[] = {539, -1, 549, 666, 686, 535}; // A1 has no measured test center.
 const int centerBuffer = 20;
 struct Stats {
   int raw, low, high, windowLow, windowHigh, maxStep;

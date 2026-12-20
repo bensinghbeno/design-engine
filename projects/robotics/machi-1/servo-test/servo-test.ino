@@ -1,6 +1,6 @@
 #include <Servo.h>
 
-// Standalone positional servo test: disconnect the gripper linkage for full travel.
+// Standalone positional servo test: disconnect the wrist linkage for full travel.
 constexpr byte servoPin = 43;
 constexpr int middle = 90, rightEnd = 180, leftEnd = 0;
 Servo testServo;
@@ -17,12 +17,14 @@ void sweepTo(int target) {
 
 void setup() {
   testServo.attach(servoPin, 1000, 2000);
-  testServo.write(middle);
+  testServo.write(180);
   delay(1000);
 }
 
 void loop() {
-  sweepTo(rightEnd);
-  sweepTo(leftEnd);
-  sweepTo(middle);
+      //testServo.write(10);
+
+  // sweepTo(rightEnd);
+  // sweepTo(leftEnd);
+  // sweepTo(middle);
 }
