@@ -107,6 +107,10 @@ def check_current(current, secured):
         raise ValueError('Above 1 A requires --confirm-secured-load-rs00')
 
 
+class PotNotNeutral(RuntimeError):
+    """The final neutral check rejected the motor before enable."""
+
+
 def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secured=False, reverse=False, center=POT_CENTER):
     check_current(current, secured)
     accel = acceleration_limit(angular=accel)
@@ -122,7 +126,7 @@ def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secur
                                 (0x7022, accel, 'f'), (0x7028, 10000, 'I')]:
             link.checked_write(reg, value, fmt)
         if any(offset(sample(pot), span, center) != 0 for _ in range(5)):
-            raise RuntimeError('Center the potentiometer before arming')
+            raise PotNotNeutral('Center the potentiometer before arming')
         _, speed, temp = link.last_feedback
         if not abs(speed) < .08 or not temp < 60:
             raise RuntimeError('Motor must be stationary and below 60 C')

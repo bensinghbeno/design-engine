@@ -30,7 +30,7 @@ def roll_angle(adc, center):
     return round(ROLL_NEUTRAL_DEG - (adc-center)*(ROLL_NEUTRAL_DEG-ROLL_MIN_DEG)/(ROLL_HIGH_ADC-center))
 
 
-def servo_loop(port, stop, errors, centers):
+def servo_loop(port, stop, errors, centers, selected=None):
     def waiting(pin):
         return f'waiting (hold {centers[pin]-PICKUP_BUFFER}..{centers[pin]+PICKUP_BUFFER} for 500 ms)'
     ready = False
@@ -65,12 +65,15 @@ def servo_loop(port, stop, errors, centers):
             if start >= next_report or ready != was_ready or elbow_state != last_elbow_state:
                 state = ('tracking' if ready else
                          f"waiting (move A4 to {centers['A4']-PICKUP_BUFFER}..{centers['A4']+PICKUP_BUFFER})")
-                print(f'\nROLL A4={adc} pickup={state} sent_deg={sent_target} next_deg={target}', flush=True)
-                print(f'ELBOW PITCH D39 A8={elbow_adc if elbow_adc != -1 else "pending"} pickup={elbow_state} '
-                      f'target_deg={elbow_deg} commanded_us={elbow_us}', flush=True)
+                if selected is None or 'A4' in selected:
+                    print(f'\nROLL A4={adc} pickup={state} sent_deg={sent_target} next_deg={target}', flush=True)
+                if selected is None or 'A8' in selected:
+                    print(f'ELBOW PITCH D39 A8={elbow_adc if elbow_adc != -1 else "pending"} pickup={elbow_state} '
+                          f'target_deg={elbow_deg} commanded_us={elbow_us}', flush=True)
                 last_elbow_state = elbow_state
                 yaw_state = 'tracking' if yaw_ready else waiting('A12')
-                print(f'ELBOW YAW D41 A12={yaw_adc} pickup={yaw_state} target_deg={yaw_deg}', flush=True)
+                if selected is None or 'A12' in selected:
+                    print(f'ELBOW YAW D41 A12={yaw_adc} pickup={yaw_state} target_deg={yaw_deg}', flush=True)
                 next_report = start + .5
             stop.wait(max(0, .020 - (time.monotonic() - start)))
     except Exception as exc:
@@ -151,17 +154,45 @@ def calibrate(a):
             time.sleep(.2)
 
 
+LIMITED_PINS = ('A4', 'A8', 'A12', 'A1', 'A0')  # First four match Mega mask bits.
+
+
+def neutral_selection(mega, centers):
+    eligible = set(LIMITED_PINS) | {'D34'}
+    start = time.monotonic()
+    while True:
+        tag = b'N' + secrets.token_hex(4).encode()
+        mega.write(tag + b'\n')
+        reply = mega.read_until(b'\n', 80)
+        fields = reply.split()
+        if (not reply.endswith(b'\n') or len(fields) != 8 or fields[0] != tag or fields[7] not in (b'0', b'1')
+                or not all(v.isdigit() and int(v) <= 1023 for v in fields[1:])):
+            raise RuntimeError('Invalid passive preflight reply; reset Mega and flash updated firmware')
+        refs = dict(centers, A1=int(fields[6]))
+        for pin, raw in zip(LIMITED_PINS, fields[1:6]):
+            if abs(int(raw)-refs[pin]) > (bridge.POT_DEADBAND if pin == 'A0' else PICKUP_BUFFER):
+                eligible.discard(pin)
+        if fields[7] == b'0':
+            eligible.discard('D34')
+        if time.monotonic()-start >= .5:
+            return eligible
+        time.sleep(.02)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--pot-port', default='/dev/ttyACM0')
     p.add_argument('--motor-port', default='/dev/ttyUSB0')
     p.add_argument('--motor-id', type=bridge.identifier, default=127)
-    p.add_argument('--current', type=float, default=3.)
+    p.add_argument('--current', type=float, help='RS00 amps (default: 1 A, or 3 A with secured-load confirmation)')
     p.add_argument('--accel-rad-s2', type=float, default=100.)
-    mode = p.add_mutually_exclusive_group(required=True)
+    p.add_argument('--limited', action='store_true', help='consider every pot-controlled motor, including RS00; skip non-neutral axes')
+    mode = p.add_mutually_exclusive_group()
     mode.add_argument('--confirm-secured-load-rs00', action='store_true')
     mode.add_argument('--calibrate', choices=('pots', 'positions'), help='capture neutral pots or monitor actuator positions')
     a = p.parse_args()
+    if not (a.limited or a.confirm_secured_load_rs00 or a.calibrate) or (a.limited and a.calibrate):
+        p.error('Choose --limited, --confirm-secured-load-rs00, or --calibrate')
     if a.calibrate:
         if a.calibrate == 'positions' and (a.motor_id == 253 or Path(a.pot_port).resolve() == Path(a.motor_port).resolve()):
             p.error('Use separate ports and a motor ID different from host 253')
@@ -174,7 +205,9 @@ def main():
         centers = validate(json.loads(CONFIG.read_text()))
     except (ValueError, OSError) as exc:
         p.error(f'{CONFIG}: {exc}')
-    bridge.check_current(a.current, True)
+    if a.current is None:
+        a.current = 3. if a.confirm_secured_load_rs00 else 1.
+    bridge.check_current(a.current, a.confirm_secured_load_rs00)
     bridge.acceleration_limit(angular=a.accel_rad_s2)
     if a.motor_id == 253 or Path(a.pot_port).resolve() == Path(a.motor_port).resolve():
         p.error('Use separate ports and a motor ID different from host 253')
@@ -183,17 +216,39 @@ def main():
         time.sleep(2)
         mega.reset_input_buffer()
         command = f"C{centers['A8']:04d}{centers['A12']:04d}".encode()
+        selected = None
+        if a.limited:
+            selected = neutral_selection(mega, centers)
+            for pin, actuator in zip((*LIMITED_PINS, 'D34'), ('D35','D39','D41','D36','RS00','D43 gripper')):
+                print(f'{pin} → {actuator}: {"selected" if pin in selected else "skipped"}', flush=True)
+            if not selected:
+                print('No eligible actuators; exiting without enabling outputs.')
+                return
+            command += format(sum(1 << i for i,pin in enumerate(LIMITED_PINS[:4]) if pin in selected), 'x').encode()
+            if 'D34' in selected:
+                command += b'G'
         mega.write(command + b'\n')
         if mega.read_until(b'\n', 32).rstrip(b'\r\n') != command:
             raise RuntimeError('Calibration not acknowledged; flash the updated master-slave sketch')
         view = PortView(mega, threading.Lock(), stop)
-        worker = threading.Thread(target=servo_loop, args=(view, stop, errors, centers))
+        worker = threading.Thread(target=servo_loop, args=(view, stop, errors, centers, selected))
         worker.start()
         try:
-            bridge.wait_for_center(view, pin='A0', center=centers['A0'], buffer=PICKUP_BUFFER)
+            if selected is not None and 'A0' not in selected:
+                while not stop.wait(.2):
+                    pass
+                return
+            if selected is None:
+                bridge.wait_for_center(view, pin='A0', center=centers['A0'], buffer=bridge.POT_DEADBAND)
             with serial.Serial(a.motor_port, 921600, timeout=.02, write_timeout=.2, exclusive=True) as can:
                 bridge.follow(view, bridge.Link(can, a.motor_id, 253), 135, current=a.current,
-                              accel=a.accel_rad_s2, secured=True, reverse=True, center=centers['A0'])
+                              accel=a.accel_rad_s2, secured=a.confirm_secured_load_rs00, reverse=True, center=centers['A0'])
+        except bridge.PotNotNeutral:
+            if selected is None:
+                raise
+            print('A0 → RS00: skipped at final neutral check', flush=True)
+            if selected - {'A0'}:
+                stop.wait()
         finally:
             stop.set()
             worker.join()

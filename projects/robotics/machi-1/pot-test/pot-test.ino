@@ -1,7 +1,7 @@
 // Passive Mega ADC test. Change these pins to match the potentiometer wipers.
-const byte pins[] = {A0, A4, A8, A12};
+const byte pins[] = {A0, A1, A4, A8, A12};
 // Rounded raw means from the uninterrupted four-pin capture (after CSV header).
-const int centers[] = {539, 549, 666, 686};
+const int centers[] = {539, -1, 549, 666, 686}; // A1 has no measured center yet.
 const int centerBuffer = 5;
 struct Stats {
   int raw, low, high, windowLow, windowHigh, maxStep;
@@ -40,7 +40,8 @@ void loop() {
                     s.windowHigh - s.windowLow, s.maxStep};
     for (int value : fields) { Serial.print(','); Serial.print(value); }
     Serial.print(',');
-    Serial.println(abs(s.raw - centers[i]) <= centerBuffer ? 1 : 0);
+    if (centers[i] < 0) Serial.println(F("NA"));
+    else Serial.println(abs(s.raw - centers[i]) <= centerBuffer ? 1 : 0);
     s.resetWindow();
   }
   if (report) lastReport = now;
