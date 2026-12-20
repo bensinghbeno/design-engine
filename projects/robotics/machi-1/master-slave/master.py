@@ -107,18 +107,18 @@ def snapshot(mega):
     mega.write(tag + b'\n')
     reply = mega.read_until(b'\n', 80)
     fields = reply.split()
-    if (not reply.endswith(b'\n') or len(fields) != 8 or fields[0] != tag
+    if (not reply.endswith(b'\n') or len(fields) != 9 or fields[0] != tag
             or not all(v.isdigit() for v in fields[1:])):
         raise RuntimeError('Invalid snapshot; check port and flash updated master-slave firmware')
     values = list(map(int, fields[1:]))
-    if any(v > limit for v, limit in zip(values, [1023]*4 + [180, 260, 180])):
+    if any(v > limit for v, limit in zip(values, [1023]*5 + [180, 260, 180])):
         raise RuntimeError('Out-of-range Mega snapshot')
     return values
 
 
 def calibrate(a):
     pots = a.calibrate == 'pots'
-    pins = ['A0', 'A4', 'A8', 'A12']
+    pins = ['A0', 'A1', 'A4', 'A8', 'A12']
     columns = pins if pots else ['D35_cmd_deg','D39_cmd_deg','D41_cmd_deg','RS00_encoder_deg']
     samples = {pin: [] for pin in pins}
     folder = CONFIG.parent / 'logs'
@@ -138,11 +138,11 @@ def calibrate(a):
         while True:
             values = snapshot(mega)
             if pots:
-                row = values[:4]
+                row = values[:len(pins)]
                 for pin, value in zip(pins, row):
                     samples[pin].append(value)
             else:
-                row = values[4:] + [round(math.degrees(bridge.position(link)), 3)]
+                row = values[len(pins):] + [round(math.degrees(bridge.position(link)), 3)]
             writer.writerow([datetime.now(timezone.utc).isoformat()] + row)
             print(' '.join(f'{k}={v}' for k,v in zip(columns,row)), flush=True)
             if pots and len(samples['A0']) == 25:
@@ -167,9 +167,10 @@ def neutral_selection(mega, centers):
         if (not reply.endswith(b'\n') or len(fields) != 8 or fields[0] != tag or fields[7] not in (b'0', b'1')
                 or not all(v.isdigit() and int(v) <= 1023 for v in fields[1:])):
             raise RuntimeError('Invalid passive preflight reply; reset Mega and flash updated firmware')
-        refs = dict(centers, A1=int(fields[6]))
+        if int(fields[6]) != centers['A1']:
+            raise RuntimeError('Mega A1 center does not match configured center')
         for pin, raw in zip(LIMITED_PINS, fields[1:6]):
-            if abs(int(raw)-refs[pin]) > (bridge.POT_DEADBAND if pin == 'A0' else PICKUP_BUFFER):
+            if abs(int(raw)-centers[pin]) > (bridge.POT_DEADBAND if pin == 'A0' else PICKUP_BUFFER):
                 eligible.discard(pin)
         if fields[7] == b'0':
             eligible.discard('D34')
@@ -214,6 +215,10 @@ def main():
     with serial.Serial(a.pot_port, 115200, timeout=.15, write_timeout=.1, exclusive=True) as mega:
         time.sleep(2)
         mega.reset_input_buffer()
+        roll_config = f"K{centers['A1']:04d}".encode()
+        mega.write(roll_config + b'\n')
+        if mega.read_until(b'\n', 16).strip() != roll_config:
+            raise RuntimeError('A1 calibration not acknowledged; flash updated firmware')
         command = f"C{centers['A8']:04d}{centers['A12']:04d}".encode()
         selected = None
         if a.limited:

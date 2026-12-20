@@ -6,12 +6,12 @@ from statistics import median
 
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / 'pot-centers.json'
-LIMITS = {'A0': (21, 1002), 'A4': (475, 659), 'A8': (480, 970), 'A12': (269, 595)}
+LIMITS = {'A0': (21, 1002), 'A1': (21, 1002), 'A4': (475, 659), 'A8': (480, 970), 'A12': (269, 595)}
 
 
 def validate(centers):
     if not isinstance(centers, dict) or centers.keys() != LIMITS.keys():
-        raise ValueError('Expected centers for A0, A4, A8 and A12')
+        raise ValueError('Expected centers for ' + ', '.join(LIMITS))
     for pin, (low, high) in LIMITS.items():
         if type(centers[pin]) is not int or not low <= centers[pin] <= high:
             raise ValueError(f'{pin}: center must be an integer in {low}..{high}')
@@ -27,7 +27,7 @@ def capture(path):
         fields = line.strip().split(',')
         if samples is None or len(fields) != 9 or fields[1] not in LIMITS:
             continue
-        if all(v.isascii() and v.isdigit() for v in fields[:1] + fields[2:]):
+        if fields[-1] in ('0','1','NA') and all(v.isascii() and v.isdigit() for v in fields[:1] + fields[2:-1]):
             samples[fields[1]].append(int(fields[2]))
     return stationary_centers(samples)
 

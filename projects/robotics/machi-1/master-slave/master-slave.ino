@@ -6,7 +6,7 @@ Servo shoulderRoll; // D35
 Servo elbowPitch;   // D39
 Servo elbowYaw;     // D41
 Servo elbowRoll;    // D36, 270-degree scale
-constexpr int elbowRollPotCenter=500, elbowRollNeutral=135;
+constexpr int elbowRollNeutral=135;
 constexpr int elbowRollTravel=125; // D36: 135 degrees +/- 125 = 10..260 degrees.
 Servo gripper;      // D43, positional SG90
 constexpr byte gripperPin=43;
@@ -47,7 +47,7 @@ byte used;
 bool discard;
 bool commanded;
 int elbowAdc=-1, elbowDegrees=elbowPitchCenter;
-int elbowCenter, yawPotCenter;
+int elbowCenter, yawPotCenter, elbowRollPotCenter=-1; // Loaded by host from pot-centers.json.
 constexpr int elbowBuffer=neutralBuffer;
 constexpr int pickupBuffer=neutralBuffer;
 bool calibrated=false;
@@ -159,6 +159,16 @@ void updateElbow(unsigned long now, bool enabled) {
 }
 
 void request() {
+  if (line[0]=='K' && used==5 && !calibrated) {
+    int center=0;
+    for (byte i=1;i<5;i++) {
+      if (!isdigit(line[i])) return;
+      center=center*10+line[i]-'0';
+    }
+    if (center<=neutralBuffer || center>=1023-neutralBuffer) return;
+    elbowRollPotCenter=center;
+    Serial.write(line,used); Serial.println(); return;
+  }
   if (used < 9) return;
   if (line[0]=='N' && used==9 && !calibrated) {
     Serial.write(line,9);
@@ -167,7 +177,7 @@ void request() {
     Serial.print(' '); Serial.print(elbowRollPotCenter);
     Serial.print(' '); Serial.println(digitalRead(gripperButtonPin)==HIGH ? 1 : 0); return;
   }
-  if (line[0]=='C' && (used==9 || ((used==10 || (used==11 && line[10]=='G')) && isxdigit(line[9]))) && !calibrated) {
+  if (line[0]=='C' && (used==9 || ((used==10 || (used==11 && line[10]=='G')) && isxdigit(line[9]))) && !calibrated && elbowRollPotCenter>=0) {
     int pitch=0, yaw=0;
     for (byte i=1;i<=8;i++) {
       if (!isdigit(line[i])) return;
@@ -185,7 +195,7 @@ void request() {
   for (byte i=1; i<=8; ++i) if (!isxdigit(line[i])) return;
   if (line[0]=='S' && used==9) {
     Serial.write(line,9);
-    const byte pins[]={A0,A4,A8,A12};
+    const byte pins[]={A0,A1,A4,A8,A12};
     for (byte pin : pins) {
       analogRead(pin);
       Serial.print(' '); Serial.print(analogRead(pin));
