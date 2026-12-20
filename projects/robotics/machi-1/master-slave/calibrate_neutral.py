@@ -1,4 +1,4 @@
-"""Upload the passive pot test and capture one simultaneous neutral pose."""
+"""Capture a settled neutral pose, save all six centers, then flash the arm controller."""
 import argparse
 from collections import deque
 from pathlib import Path
@@ -51,7 +51,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', default='/dev/ttyACM0')
     parser.add_argument('--already-flashed', action='store_true', help='skip upload if pot-test is already running')
-    parser.add_argument('--save', action='store_true', help='replace controller neutral centers; default is preview only')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--save', dest='preview', action='store_false', help='save centers and flash controller (default)')
+    mode.add_argument('--preview', action='store_true', help='print centers only and leave pot-test running')
+    parser.set_defaults(preview=False)
     args = parser.parse_args()
     if not args.already_flashed:
         # Refuse to reset a board currently owned by the controller or monitor.
@@ -67,10 +70,14 @@ def main():
                 yield port.readline().decode('ascii', errors='replace')
         centers = settled(lines())
     print('  '.join(f'{pin}={value}' for pin, value in centers.items()))
-    if args.save:
-        save(centers)
-        print(f'Saved {CONFIG}')
-    print('The Mega is running pot-test. Flash master-slave before controlling the arm.')
+    if args.preview:
+        print('Preview only: centers unchanged; pot-test remains on the Mega.')
+        return
+    save(centers)
+    print(f'Saved {CONFIG}. Flashing master-slave on {args.port}...', flush=True)
+    subprocess.run(['arduino-cli', 'compile', '--fqbn', 'arduino:avr:mega', '--upload',
+                    '--verify', '--port', args.port, str(CONFIG.parent)], check=True)
+    print('Controller firmware flashed and verified. Motor control has not been started.')
 
 
 if __name__ == '__main__':
