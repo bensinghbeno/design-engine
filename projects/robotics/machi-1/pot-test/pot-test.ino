@@ -2,7 +2,7 @@
 const byte pins[] = {A0, A1, A4, A8, A12};
 // Rounded raw means from the uninterrupted four-pin capture (after CSV header).
 const int centers[] = {539, -1, 549, 666, 686}; // A1 has no measured center yet.
-const int centerBuffer = 5;
+const int centerBuffer = 20;
 struct Stats {
   int raw, low, high, windowLow, windowHigh, maxStep;
   void resetWindow() { windowLow = 1023; windowHigh = maxStep = 0; }

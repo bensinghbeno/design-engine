@@ -6,14 +6,15 @@ Servo shoulderRoll; // D35
 Servo elbowPitch;   // D39
 Servo elbowYaw;     // D41
 Servo elbowRoll;    // D36, 270-degree scale
-constexpr int elbowRollPotCenter=457, elbowRollNeutral=135;
+constexpr int elbowRollPotCenter=500, elbowRollNeutral=135;
 constexpr int elbowRollTravel=125; // D36: 135 degrees +/- 125 = 10..260 degrees.
 Servo gripper;      // D43, positional SG90
 constexpr byte gripperPin=43;
 constexpr int shoulderRollMin=50, shoulderRollMax=100; // D35
 constexpr int elbowPitchMin=59, elbowPitchMax=161; // D39, 270-degree scale
 constexpr int elbowYawMin=0, elbowYawMax=60; // D41
-constexpr int yawSweepMin=248, yawSweepMax=616, yawBuffer=5; // A12 ADC counts
+constexpr int neutralBuffer=20; // Inclusive ADC counts either side of each pot center.
+constexpr int yawSweepMin=248, yawSweepMax=616, yawBuffer=neutralBuffer;
 constexpr int gripperPressedDegrees=135;
 constexpr byte gripperButtonPin=34; // Normally open switch to GND.
 constexpr unsigned long gripperStepMs=7; // One degree per step in either direction.
@@ -47,8 +48,8 @@ bool discard;
 bool commanded;
 int elbowAdc=-1, elbowDegrees=elbowPitchCenter;
 int elbowCenter, yawPotCenter;
-constexpr int elbowBuffer=5;
-constexpr int pickupBuffer=10; // Startup only, in ADC counts.
+constexpr int elbowBuffer=neutralBuffer;
+constexpr int pickupBuffer=neutralBuffer;
 bool calibrated=false;
 byte servoMask=0;
 bool limited=false;
@@ -83,9 +84,9 @@ void updateElbowRoll(unsigned long now, bool enabled) {
     if (ready) {
       // Median of three rejects isolated A1 spikes; deadband keeps neutral steady.
       raw=max(min(samples[0],samples[1]),min(max(samples[0],samples[1]),samples[2]));
-      const int low=elbowRollPotCenter-5, high=elbowRollPotCenter+5;
-      if (raw<low) target=map(raw,0,low,elbowRollNeutral-elbowRollTravel,elbowRollNeutral);
-      if (raw>high) target=map(raw,high,1023,elbowRollNeutral,elbowRollNeutral+elbowRollTravel);
+      const int low=elbowRollPotCenter-neutralBuffer, high=elbowRollPotCenter+neutralBuffer;
+      if (raw<low) target=map(raw,0,low,elbowRollNeutral+elbowRollTravel,elbowRollNeutral);
+      if (raw>high) target=map(raw,high,1023,elbowRollNeutral,elbowRollNeutral-elbowRollTravel);
     }
   }
   angle+=constrain(target-angle,-1,1);
@@ -173,7 +174,7 @@ void request() {
       int &value=i<=4 ? pitch : yaw;
       value=value*10+line[i]-'0';
     }
-    if (pitch<465 || pitch>985 || yaw<=yawSweepMin+yawBuffer || yaw>=yawSweepMax-yawBuffer) return;
+    if (pitch<=459+elbowBuffer || pitch>=991-elbowBuffer || yaw<=yawSweepMin+yawBuffer || yaw>=yawSweepMax-yawBuffer) return;
     elbowCenter=pitch; yawPotCenter=yaw; calibrated=true;
     limited=used!=9;
     byte mask=limited ? (isdigit(line[9]) ? line[9]-'0' : tolower(line[9])-'a'+10) : 15;

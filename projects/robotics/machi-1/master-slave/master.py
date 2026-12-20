@@ -17,8 +17,7 @@ import bridge
 import serial
 
 
-ROLL_BUFFER = 5
-PICKUP_BUFFER = 10  # ADC counts; match pickupBuffer in the Mega sketch.
+ROLL_BUFFER = PICKUP_BUFFER = bridge.POT_DEADBAND  # Match Mega neutralBuffer.
 ROLL_MIN_DEG, ROLL_NEUTRAL_DEG, ROLL_MAX_DEG = 50, 80, 100
 ROLL_LOW_ADC, ROLL_HIGH_ADC = 454, 680
 
@@ -240,8 +239,21 @@ def main():
                 return
             if selected is None:
                 bridge.wait_for_center(view, pin='A0', center=centers['A0'], buffer=bridge.POT_DEADBAND)
-            with serial.Serial(a.motor_port, 921600, timeout=.02, write_timeout=.2, exclusive=True) as can:
-                bridge.follow(view, bridge.Link(can, a.motor_id, 253), 135, current=a.current,
+            with ExitStack() as devices:
+                try:
+                    can = devices.enter_context(serial.Serial(a.motor_port, 921600, timeout=.02, write_timeout=.2, exclusive=True))
+                    link = bridge.Link(can, a.motor_id, 253)
+                    if selected is not None:
+                        bridge.position(link)  # Read-only presence check before attempting to arm.
+                except (serial.SerialException, TimeoutError) as exc:
+                    if selected is None:
+                        raise
+                    devices.close()
+                    print(f'A0 → RS00: skipped (adapter or motor unavailable: {exc})', flush=True)
+                    if selected - {'A0'}:
+                        stop.wait()  # Mega worker continues until interrupted or it reports an error.
+                    return
+                bridge.follow(view, link, 135, current=a.current,
                               accel=a.accel_rad_s2, secured=a.confirm_secured_load_rs00, reverse=True, center=centers['A0'])
         except bridge.PotNotNeutral:
             if selected is None:
