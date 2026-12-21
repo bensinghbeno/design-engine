@@ -15,13 +15,20 @@ Servo elbowRoll;    // D36, 270-degree scale
 #endif
 constexpr int elbowRollNeutral=NEUTRAL_D36;
 #ifndef NEUTRAL_D38
-#define NEUTRAL_D38 90
+#define NEUTRAL_D38 140
 #endif
 constexpr byte gripperPin=38;
+#ifndef NEUTRAL_D40
+#define NEUTRAL_D40 40
+#endif
+constexpr byte rightGripperPin=40;
+Servo rightGripper;
+int rightGripperNeutral=NEUTRAL_D40;
 Servo gripper;
 constexpr byte gripperSwitchPin=8;
 int gripperNeutral=NEUTRAL_D38;
 int gripperTarget() { return digitalRead(gripperSwitchPin)==LOW ? 115 : gripperNeutral; }
+int rightGripperTarget() { return digitalRead(gripperSwitchPin)==LOW ? 65 : rightGripperNeutral; }
 Servo wristPitch;   // D43, positional servo
 constexpr byte wristPitchPin=43;
 constexpr int shoulderRollMin=50, shoulderRollMax=100; // D35
@@ -79,6 +86,7 @@ byte servoMask=0;
 bool limited=false;
 void attachSelected(byte mask) {
   gripper.write(gripperTarget()); gripper.attach(gripperPin);
+  rightGripper.write(rightGripperTarget()); rightGripper.attach(rightGripperPin);
   servoMask=mask;
   if (mask&1) { shoulderRoll.writeMicroseconds(targetUs); shoulderRoll.attach(35); }
   if (mask&2) { elbowPitch.writeMicroseconds(pitchPulse(elbowPitchCenter)); elbowPitch.attach(39,500,2500); }
@@ -193,7 +201,7 @@ unsigned long previewTime;
 void releasePreview() {
   if (groupPreview) {
     shoulderRoll.detach(); elbowPitch.detach(); elbowYaw.detach(); elbowRoll.detach(); wristPitch.detach();
-    gripper.detach(); groupPreview=false;
+    gripper.detach(); rightGripper.detach(); groupPreview=false;
   }
   if (previewServo) previewServo->detach();
   previewServo=nullptr;
@@ -217,10 +225,12 @@ void request() {
     if (pin==39 && deg>=elbowPitchMin && deg<=elbowPitchMax) s=&elbowPitch;
     if (pin==36 && deg>=10 && deg<=260) s=&elbowRoll;
     if (pin==43 && deg<=180) { s=&wristPitch; lo=1000; hi=2000; }
-    if (pin==gripperPin && deg<=180) s=&gripper;
+    if (pin==gripperPin && deg>=115 && deg<=180) s=&gripper;
+    if (pin==rightGripperPin && deg<=65) s=&rightGripper;
     if (!s) return;
     if (pin==39 || pin==36) { lo=500; hi=2500; scale=270; }
     if (s==&gripper) { gripperNeutral=deg; deg=gripperTarget(); }
+    if (s==&rightGripper) { rightGripperNeutral=deg; deg=rightGripperTarget(); }
     int pulse=map(deg,0,scale,lo,hi);
     if (!groupPreview && previewServo!=s) {
       releasePreview(); s->writeMicroseconds(pulse); s->attach(pin,lo,hi); previewServo=s;
@@ -322,6 +332,7 @@ void loop() {
   if (now-lastTick<20) return;
   lastTick=now;
   if (gripper.attached()) gripper.write(gripperTarget());
+  if (rightGripper.attached()) rightGripper.write(rightGripperTarget());
   if (!calibrated) return;
   if (limited && now-lastCommand>200) {
     if (shoulderRoll.attached()) shoulderRoll.detach();
@@ -330,6 +341,7 @@ void loop() {
     if (elbowRoll.attached()) elbowRoll.detach();
     if (wristPitch.attached()) wristPitch.detach();
     if (gripper.attached()) gripper.detach();
+    if (rightGripper.attached()) rightGripper.detach();
     servoMask=0; // Latched off until board reset.
   }
   if (!limited || (servoMask&16)) updateWristPitch(now, commanded && now-lastCommand<=200);

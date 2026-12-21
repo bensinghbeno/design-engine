@@ -148,10 +148,10 @@ def main():
         entries[key].set(str(angle))
         status.set(f'{key}: {angle}° · ' + ('preset only (CAN motor)' if key=='RS00' else 'live · unsaved'))
     for row, (key, (name, default, low, high)) in enumerate(AXES.items(), 1):
-        if key == 'D38':
+        if key in ('D38', 'D40'):
             card = tk.Frame(panel,bg='#16283a',padx=5,pady=3)
-            card.grid(row=6,column=0,columnspan=9,sticky='ew')
-            tk.Label(card,text='Gripper · D8 switch',bg='#16283a',fg='white').pack(side='left')
+            card.grid(row=6,column=0 if key=='D38' else 5,columnspan=4,sticky='ew')
+            tk.Label(card,text=f'{name} · D8 switch',bg='#16283a',fg='white').pack()
         else:
             card = cards[JOINTS[row-1][0]]
         tk.Label(card,text=f'{key}   ·   {low}…{high}°' + ('   ·   preset only' if key=='RS00' else ''),bg='#16283a',fg='#c3d4de').pack()
