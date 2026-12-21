@@ -50,14 +50,15 @@ TRACK_PERIOD_S = .040  # Start-to-start target, including serial transactions.
 
 
 class PotFilter:
-    def __init__(self, center):
+    def __init__(self, center, extra_smooth=False):
+        self.alpha = .2 if extra_smooth else .4
         self.history = [center] * 3
         self.level = self.accepted = center
 
     def update(self, raw):
         self.history = self.history[1:] + [raw]
         median = sorted(self.history)[1]
-        self.level += .4 * (median - self.level)
+        self.level += self.alpha * (median - self.level)
         value = round(self.level)
         if abs(median - self.level) < 1 and median in (0, 1023):
             self.accepted = median
@@ -128,7 +129,7 @@ class PotNotNeutral(RuntimeError):
     """The final neutral check rejected the motor before enable."""
 
 
-def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secured=False, reverse=False, center=POT_CENTER, neutral_trim=0):
+def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secured=False, reverse=False, center=POT_CENTER, neutral_trim=0, extra_smooth=False):
     check_current(current, secured)
     accel = acceleration_limit(angular=accel)
     # Fault threshold, not a command clamp: bound any plausible speed for
@@ -153,7 +154,7 @@ def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secur
         anchor, last_progress, direction = origin, time.monotonic(), 0
         epoch = time.perf_counter()
         previous_target = previous_time = None
-        knob = PotFilter(center)
+        knob = PotFilter(center, extra_smooth)
         def stamp():
             return round((time.perf_counter() - epoch) * 1000, 3)
         while True:
@@ -188,7 +189,7 @@ def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secur
             delta = 0 if previous_target is None else target_rad - previous_target
             # Ignore tiny ADC changes and stale intervals; don't extrapolate
             # after the knob stops or reverses.
-            pot_velocity = delta / dt if .01 <= dt <= .1 and abs(delta) > ANGLE_TOL else 0.
+            pot_velocity = delta / dt if not extra_smooth and .01 <= dt <= .1 and abs(delta) > ANGLE_TOL else 0.
             command = moving_command(error, here-origin, math.radians(span), pot_velocity, accel)
             previous_target, previous_time = target_rad, pot_received
             write_start = stamp()

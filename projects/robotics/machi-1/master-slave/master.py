@@ -203,6 +203,7 @@ def main():
     p.add_argument('--motor-id', type=bridge.identifier, default=127)
     p.add_argument('--current', type=float, help='RS00 amps (default: 1 A, or 3 A with secured-load confirmation)')
     p.add_argument('--accel-rad-s2', type=float, default=100.)
+    p.add_argument('--smooth-pitch', action='store_true', help='Gentler RS00 pot response without knob velocity feedforward')
     p.add_argument('--limited', action='store_true', help='consider every pot-controlled motor, including RS00; skip non-neutral axes')
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--confirm-secured-load-rs00', action='store_true')
@@ -283,7 +284,7 @@ def main():
                     return
                 bridge.follow(view, link, 135, current=a.current,
                               accel=a.accel_rad_s2, secured=a.confirm_secured_load_rs00, reverse=True,
-                              center=centers['A0'], neutral_trim=servos['RS00'])
+                              center=centers['A0'], neutral_trim=servos['RS00'], extra_smooth=a.smooth_pitch)
         except bridge.PotNotNeutral:
             if selected is None:
                 raise

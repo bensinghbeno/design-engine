@@ -5,6 +5,15 @@ import bridge
 
 
 class BridgeTests(unittest.TestCase):
+    def test_smooth_trial_reduces_initial_step_and_reaches_endpoint(self):
+        normal, gentle = bridge.PotFilter(500), bridge.PotFilter(500, True)
+        for _ in range(2):
+            a, b = normal.update(1023), gentle.update(1023)
+        self.assertTrue(500 < b < a)
+        for _ in range(40):
+            b = gentle.update(1023)
+        self.assertEqual(b, 1023)
+
     def test_pot_filter_rejects_spikes_and_tracks_sustained_motion(self):
         knob = bridge.PotFilter(500)
         for raw in [499, 501, 910, 500, 498, 502]:
