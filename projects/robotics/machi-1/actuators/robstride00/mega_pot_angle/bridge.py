@@ -111,7 +111,7 @@ class PotNotNeutral(RuntimeError):
     """The final neutral check rejected the motor before enable."""
 
 
-def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secured=False, reverse=False, center=POT_CENTER):
+def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secured=False, reverse=False, center=POT_CENTER, neutral_trim=0):
     check_current(current, secured)
     accel = acceleration_limit(angular=accel)
     # Fault threshold, not a command clamp: bound any plausible speed for
@@ -154,6 +154,8 @@ def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secur
             raw = sample(pot)
             pot_received = stamp()
             target = offset(raw, -span if reverse else span, center)
+            if neutral_trim:
+                target += neutral_trim * (1 - abs(target) / span)
             error = origin + math.radians(target) - here
             sign = 0 if abs(error) <= ANGLE_TOL else (1 if error > 0 else -1)
             now = time.monotonic()

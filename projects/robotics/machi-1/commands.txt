@@ -30,7 +30,7 @@ python3 -u ./flash_monitor.py 2>&1 | tee flash-monitor.log
 
 Final:
 cd ~/dev/design-engine/projects/robotics/machi-1/master-slave
-# Generate pot-centers.json from the stationary pot-test log:
+# Update the pot centers in calibration.json from the stationary pot-test log:
 python3 pot_centers.py
 # After pot-test, flash the master-slave firmware with actuator power off.
 # Exit the serial monitor before starting master.py.

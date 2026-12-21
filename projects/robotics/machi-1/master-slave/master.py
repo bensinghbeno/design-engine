@@ -1,11 +1,11 @@
 """Mega / RS00 master: A0 shoulder pitch, A4 shoulder roll, A8 elbow pitch, A12 elbow yaw."""
 import argparse
-import json
+import subprocess
 import csv
 from contextlib import ExitStack, redirect_stdout, redirect_stderr
 import traceback
 from datetime import datetime, timezone
-from pot_centers import CONFIG, validate, stationary_centers, save
+from pot_centers import CONFIG, load_config, stationary_centers, save
 import math
 from pathlib import Path
 import secrets
@@ -23,19 +23,19 @@ ROLL_MIN_DEG, ROLL_NEUTRAL_DEG, ROLL_MAX_DEG = 50, 80, 100
 ROLL_LOW_ADC, ROLL_HIGH_ADC = 454, 680
 
 
-def roll_angle(adc, center):
+def roll_angle(adc, center, neutral=ROLL_NEUTRAL_DEG):
     adc = max(ROLL_LOW_ADC, min(ROLL_HIGH_ADC, adc))
     if adc <= center:
-        return round(ROLL_NEUTRAL_DEG + (center-adc)*(ROLL_MAX_DEG-ROLL_NEUTRAL_DEG)/(center-ROLL_LOW_ADC))
-    return round(ROLL_NEUTRAL_DEG - (adc-center)*(ROLL_NEUTRAL_DEG-ROLL_MIN_DEG)/(ROLL_HIGH_ADC-center))
+        return round(neutral + (center-adc)*(ROLL_MAX_DEG-neutral)/(center-ROLL_LOW_ADC))
+    return round(neutral - (adc-center)*(neutral-ROLL_MIN_DEG)/(ROLL_HIGH_ADC-center))
 
 
-def servo_loop(port, stop, errors, centers, selected=None):
+def servo_loop(port, stop, errors, centers, selected=None, neutral=ROLL_NEUTRAL_DEG):
     def waiting(pin):
         return f'waiting (hold {centers[pin]-PICKUP_BUFFER}..{centers[pin]+PICKUP_BUFFER} for 500 ms)'
     ready = False
     accepted = centers['A4']
-    target = ROLL_NEUTRAL_DEG
+    target = neutral
     next_report = 0.0
     last_elbow_state = None
     try:
@@ -62,7 +62,7 @@ def servo_loop(port, stop, errors, centers, selected=None):
             sample = center if abs(adc - center) <= ROLL_BUFFER else max(ROLL_LOW_ADC, min(ROLL_HIGH_ADC, adc))
             if ready and (abs(sample - accepted) >= 4 or sample in (ROLL_LOW_ADC, center, ROLL_HIGH_ADC)):
                 accepted = sample
-                target = roll_angle(sample, center)
+                target = roll_angle(sample, center, neutral)
             if start >= next_report or ready != was_ready or elbow_state != last_elbow_state:
                 state = ('tracking' if ready else
                          f"waiting (move A4 to {centers['A4']-PICKUP_BUFFER}..{centers['A4']+PICKUP_BUFFER})")
@@ -219,7 +219,7 @@ def main():
             p.exit(1, f'Calibration stopped: {exc}\n')
         return
     try:
-        centers = validate(json.loads(CONFIG.read_text()))
+        centers, servos = load_config()
     except (ValueError, OSError) as exc:
         p.error(f'{CONFIG}: {exc}')
     if a.current is None:
@@ -229,6 +229,11 @@ def main():
     if a.motor_id == 253 or Path(a.pot_port).resolve() == Path(a.motor_port).resolve():
         p.error('Use separate ports and a motor ID different from host 253')
     stop, errors = threading.Event(), []
+    flags = ' '.join(f'-DNEUTRAL_{pin}={deg}' for pin, deg in servos.items() if pin != 'RS00')
+    print('Flashing and verifying configured Mega firmware before bridge startup…', flush=True)
+    subprocess.run(['arduino-cli', 'compile', '--fqbn', 'arduino:avr:mega', '--build-property',
+                    'compiler.cpp.extra_flags=' + flags, '--upload', '--verify', '--port', a.pot_port,
+                    str(CONFIG.parent)], check=True)
     with serial.Serial(a.pot_port, 115200, timeout=.15, write_timeout=.1, exclusive=True) as mega:
         time.sleep(2)
         mega.reset_input_buffer()
@@ -253,7 +258,7 @@ def main():
         if mega.read_until(b'\n', 32).rstrip(b'\r\n') != command:
             raise RuntimeError('Calibration not acknowledged; flash the updated master-slave sketch')
         view = PortView(mega, threading.Lock(), stop)
-        worker = threading.Thread(target=servo_loop, args=(view, stop, errors, centers, selected))
+        worker = threading.Thread(target=servo_loop, args=(view, stop, errors, centers, selected, servos['D35']))
         worker.start()
         try:
             if selected is not None and 'A0' not in selected:
@@ -277,7 +282,8 @@ def main():
                         stop.wait()  # Mega worker continues until interrupted or it reports an error.
                     return
                 bridge.follow(view, link, 135, current=a.current,
-                              accel=a.accel_rad_s2, secured=a.confirm_secured_load_rs00, reverse=True, center=centers['A0'])
+                              accel=a.accel_rad_s2, secured=a.confirm_secured_load_rs00, reverse=True,
+                              center=centers['A0'], neutral_trim=servos['RS00'])
         except bridge.PotNotNeutral:
             if selected is None:
                 raise

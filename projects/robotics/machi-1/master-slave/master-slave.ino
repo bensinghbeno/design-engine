@@ -6,8 +6,14 @@ Servo shoulderRoll; // D35
 Servo elbowPitch;   // D39
 Servo elbowYaw;     // D41
 Servo elbowRoll;    // D36, 270-degree scale
-constexpr int elbowRollNeutral=135;
-constexpr int elbowRollTravel=125; // D36: 135 degrees +/- 125 = 10..260 degrees.
+#ifndef NEUTRAL_D35
+#define NEUTRAL_D35 80
+#define NEUTRAL_D39 120
+#define NEUTRAL_D41 26
+#define NEUTRAL_D36 135
+#define NEUTRAL_D43 120
+#endif
+constexpr int elbowRollNeutral=NEUTRAL_D36;
 Servo wristPitch;   // D43, positional servo
 constexpr byte wristPitchPin=43;
 constexpr int shoulderRollMin=50, shoulderRollMax=100; // D35
@@ -17,11 +23,11 @@ constexpr int neutralBuffer=20; // Inclusive ADC counts either side of each pot 
 constexpr int yawSweepMin=248, yawSweepMax=616, yawBuffer=neutralBuffer;
 constexpr int wristMin=0, wristMax=180;
 int wristPotCenter=-1;
-// Servo neutral positions (degrees). Potentiometer ADC centers are in pot-centers.json.
-constexpr int shoulderRollCenter=80;  // D35; keep master.py ROLL_NEUTRAL_DEG in sync.
-constexpr int elbowPitchCenter=120;   // D39, 270-degree scale
-constexpr int elbowYawCenter=26;      // D41
-constexpr int wristStartDegrees=wristMax; // D43 neutral is the upper endpoint.
+// Servo and pot centers are configured together in calibration.json.
+constexpr int shoulderRollCenter=NEUTRAL_D35;
+constexpr int elbowPitchCenter=NEUTRAL_D39;
+constexpr int elbowYawCenter=NEUTRAL_D41;
+constexpr int wristStartDegrees=NEUTRAL_D43;
 
 void updateWristPitch(unsigned long now, bool enabled) {
   static int angle=wristStartDegrees;
@@ -37,7 +43,7 @@ void updateWristPitch(unsigned long now, bool enabled) {
     ready=true;
   }
   // Increasing A5 increases pitch; at or above the neutral band, hold 180.
-  int target=raw<low ? map(raw,0,low,wristMin,wristMax) : wristStartDegrees;
+  int target=raw<low ? map(raw,0,low,wristMin,wristStartDegrees) : wristStartDegrees;
   if (angle==target) return;
   angle+=(angle<target ? 1 : -1);
   wristPitch.write(angle);
@@ -56,7 +62,7 @@ byte used;
 bool discard;
 bool commanded;
 int elbowAdc=-1, elbowDegrees=elbowPitchCenter;
-int elbowCenter, yawPotCenter, elbowRollPotCenter=-1; // Loaded by host from pot-centers.json.
+int elbowCenter, yawPotCenter, elbowRollPotCenter=-1; // Loaded by host from calibration.json.
 constexpr int elbowBuffer=neutralBuffer;
 constexpr int pickupBuffer=neutralBuffer;
 bool calibrated=false;
@@ -97,8 +103,8 @@ void updateElbowRoll(unsigned long now, bool enabled) {
       // Median of three rejects isolated A1 spikes; deadband keeps neutral steady.
       raw=max(min(samples[0],samples[1]),min(max(samples[0],samples[1]),samples[2]));
       const int low=elbowRollPotCenter-neutralBuffer, high=elbowRollPotCenter+neutralBuffer;
-      if (raw<low) target=map(raw,0,low,elbowRollNeutral+elbowRollTravel,elbowRollNeutral);
-      if (raw>high) target=map(raw,high,1023,elbowRollNeutral,elbowRollNeutral-elbowRollTravel);
+      if (raw<low) target=map(raw,0,low,260,elbowRollNeutral);
+      if (raw>high) target=map(raw,high,1023,elbowRollNeutral,10);
     }
   }
   angle+=constrain(target-angle,-1,1);
@@ -171,7 +177,36 @@ void updateElbow(unsigned long now, bool enabled) {
   elbowPitch.writeMicroseconds(lroundf(pos));
 }
 
+Servo *previewServo=nullptr;
+unsigned long previewTime;
+void releasePreview() {
+  if (previewServo) previewServo->detach();
+  previewServo=nullptr;
+}
+
 void request() {
+  if (!calibrated && used==1 && line[0]=='V') { Serial.println(F("PREVIEW1")); return; }
+  if (!calibrated && used==1 && line[0]=='X') { releasePreview(); return; }
+  if (!calibrated && used==1 && line[0]=='H' && previewServo) { previewTime=millis(); Serial.println('H'); return; }
+  if (!calibrated && used==6 && line[0]=='J') {
+    for (byte i=1;i<6;i++) if (!isdigit(line[i])) return;
+    int pin=(line[1]-'0')*10+line[2]-'0';
+    int deg=(line[3]-'0')*100+(line[4]-'0')*10+line[5]-'0';
+    Servo *s=nullptr; int lo=MIN_PULSE_WIDTH, hi=MAX_PULSE_WIDTH, scale=180;
+    if (pin==35 && deg>=shoulderRollMin && deg<=shoulderRollMax) s=&shoulderRoll;
+    if (pin==41 && deg>=elbowYawMin && deg<=elbowYawMax) s=&elbowYaw;
+    if (pin==39 && deg>=elbowPitchMin && deg<=elbowPitchMax) s=&elbowPitch;
+    if (pin==36 && deg>=10 && deg<=260) s=&elbowRoll;
+    if (pin==43 && deg<=180) { s=&wristPitch; lo=1000; hi=2000; }
+    if (!s) return;
+    if (pin==39 || pin==36) { lo=500; hi=2500; scale=270; }
+    int pulse=map(deg,0,scale,lo,hi);
+    if (previewServo!=s) {
+      releasePreview(); s->writeMicroseconds(pulse); s->attach(pin,lo,hi); previewServo=s;
+    }
+    s->writeMicroseconds(pulse); previewTime=millis(); Serial.write(line,used); Serial.println(); return;
+  }
+  if (previewServo && line[0]!='S' && line[0]!='G') return; // Allow read-only dashboard telemetry.
   if ((line[0]=='K' || line[0]=='W') && used==5 && !calibrated) {
     int center=0;
     for (byte i=1;i<5;i++) {
@@ -261,6 +296,7 @@ void loop() {
     else discard=true;
   }
   unsigned long now=millis();
+  if (previewServo && now-previewTime>750) releasePreview();
   if (now-lastTick<20) return;
   lastTick=now;
   if (!calibrated) return;

@@ -1,11 +1,11 @@
-"""Generate pot-centers.json from the most recent stationary pot-test capture."""
+"""Update the pot section of the shared JSON calibration from a stationary capture."""
 import argparse
 import json
 from pathlib import Path
 from statistics import median
 
 HERE = Path(__file__).resolve().parent
-CONFIG = HERE / 'pot-centers.json'
+CONFIG = HERE / 'calibration.json'
 LIMITS = {'A0': (21, 1002), 'A1': (21, 1002), 'A4': (475, 659), 'A8': (480, 970), 'A12': (269, 595), 'A5': (21, 1002)}
 
 
@@ -41,9 +41,34 @@ def stationary_centers(samples):
     return validate({pin: round(median(values)) for pin, values in samples.items()})
 
 
-def save(result):
+AXES = {'RS00': ('Shoulder pitch · startup trim', 0, -135, 135),
+        'D35': ('Shoulder roll', 80, 50, 100), 'D39': ('Elbow pitch', 120, 59, 161),
+        'D41': ('Elbow yaw', 26, 0, 60), 'D36': ('Elbow roll', 135, 10, 260),
+        'D43': ('Wrist pitch', 120, 0, 180)}
+
+
+def load_config():
+    data = json.loads(CONFIG.read_text())
+    if not isinstance(data, dict) or set(data) != {'pot_center_adc', 'servo_neutral_deg'}:
+        raise ValueError('Expected pot_center_adc and servo_neutral_deg sections')
+    return validate(data['pot_center_adc']), validate_servos(data['servo_neutral_deg'])
+
+
+def validate_servos(values):
+    if not isinstance(values, dict) or values.keys() != AXES.keys():
+        raise ValueError('Expected one neutral per actuator')
+    for key, (_, _, low, high) in AXES.items():
+        if type(values[key]) is not int or not low <= values[key] <= high:
+            raise ValueError(f'{key}: expected degrees in {low}..{high}')
+    return values
+
+
+def save(result=None, *, servos=None):
+    pots, old = load_config() if CONFIG.exists() else ({}, {k:v[1] for k,v in AXES.items()})
+    data = dict(pot_center_adc=validate(pots if result is None else result),
+                servo_neutral_deg=validate_servos(old if servos is None else servos))
     tmp = CONFIG.with_suffix('.json.tmp')
-    tmp.write_text(json.dumps(validate(result), indent=2) + '\n')
+    tmp.write_text(json.dumps(data, indent=2) + '\n')
     tmp.replace(CONFIG)
 
 
