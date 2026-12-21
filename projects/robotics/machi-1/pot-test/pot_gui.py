@@ -20,7 +20,7 @@ DIAL_SCALE = 3
 class Dial(tk.Canvas):
     def __init__(self, parent, pin):
         super().__init__(parent, width=220 * DIAL_SCALE, height=188 * DIAL_SCALE, bg=BG, highlightthickness=0)
-        self.create_text(110, 20, text=pin, fill='white', font=('TkDefaultFont', 15, 'bold'))
+        title = self.create_text(110, 20, text=pin, fill='white', font=('TkDefaultFont', -12, 'bold'))
         self.create_arc(47, 42, 173, 168, start=-45, extent=270, style='arc', outline='#698197', width=4)
         for i in range(9):
             self.create_line(*self.point(i / 8, 54), *self.point(i / 8, 61), fill='white')
@@ -35,6 +35,13 @@ class Dial(tk.Canvas):
                 self.itemconfigure(item, font=(family, int(size) * DIAL_SCALE, *style))
             else:
                 self.itemconfigure(item, width=float(self.itemcget(item, 'width')) * DIAL_SCALE)
+        size = 12 * DIAL_SCALE
+        while size > 1:
+            left, top, right, bottom = self.bbox(title)
+            if left >= 8 * DIAL_SCALE and right <= 212 * DIAL_SCALE and top >= 0 and bottom < 42 * DIAL_SCALE:
+                break
+            size -= 1
+            self.itemconfigure(title, font=('TkDefaultFont', -size, 'bold'))
 
     @staticmethod
     def point(fraction, radius):
@@ -57,6 +64,10 @@ def main():
     ports.pack(side='left', padx=8)
     ports.set('/dev/ttyACM0')
     status = tk.StringVar(value='Disconnected')
+    waiting = 'Gripper switch · D8: waiting for input'
+    switch = tk.StringVar(value=waiting)
+    tk.Label(root, textvariable=switch, anchor='w', padx=12, pady=6,
+             bg=BG, fg=ACCENT, font=('TkDefaultFont', -20, 'bold')).pack(fill='x')
     panel = ttk.Frame(root, padding=4)
     panel.pack()
     dials = {}
@@ -73,6 +84,7 @@ def main():
         if port is not None:
             port.close()
         port, pending = None, b''
+        switch.set(waiting)
         for dial in dials.values():
             dial.update_value()
         button.configure(text='Connect')
@@ -100,6 +112,10 @@ def main():
                 lines = (pending + port.read(8192)).split(b'\n')
                 pending = lines.pop()[-256:]
                 for line in lines:
+                    if line.strip() in (b'D8,0', b'D8,1'):
+                        state = 'Pressed (LOW)' if line.strip() == b'D8,0' else 'Released (HIGH)'
+                        switch.set(f'Gripper switch · D8: {state}')
+                        continue
                     words = line.split()
                     if len(words) == 10 and words[0] == b'S00000000':
                         try:
@@ -126,9 +142,10 @@ def main():
                         status.set(f'Live · {port.port} · 115200 baud')
                 now = monotonic()
                 if now >= next_request:
-                    port.write(b'S00000000\n')  # Read-only snapshot; ignored by pot-test.
+                    port.write(b'S00000000\nG00000000\n')  # Read-only queries; ignored by pot-test.
                     next_request = now + 0.25
                 if now - last_sample > 4:
+                    switch.set(waiting)
                     status.set('No pot readings. Check the selected port and board firmware.')
             except OSError as exc:
                 disconnect(str(exc))
@@ -136,6 +153,7 @@ def main():
 
     button = ttk.Button(bar, text='Connect', command=toggle)
     button.pack(side='left')
+    root.after_idle(toggle)
     root.after(40, poll)
     try:
         root.mainloop()

@@ -218,6 +218,10 @@ void request() {
     Serial.print(' '); Serial.println(elbowYaw.read());
     return;
   }
+  if (line[0]=='G' && used==9) {
+    Serial.print(F("D8,")); Serial.println(digitalRead(8));
+    return;
+  }
   if (line[0]=='?' && used==9) {
     analogRead(A0); // shoulder pitch; discard first sample after switching channels
     unsigned total=0;
@@ -244,6 +248,7 @@ void request() {
 }
 
 void setup() {
+  pinMode(8, INPUT_PULLUP);  // Gripper switch shorts D8 to GND when pressed.
   Serial.begin(115200);
   // No PWM until the host explicitly selects the session's actuators.
 }

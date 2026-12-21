@@ -16,6 +16,7 @@ struct Stats {
 
 unsigned long lastSample, lastReport;
 void setup() {
+  pinMode(8, INPUT_PULLUP);  // Gripper switch shorts D8 to GND when pressed.
   Serial.begin(115200);
   for (Stats &s : stats) s.reset();
   Serial.println(F("Send r to reset ranges. pp and max_step cover each 250 ms window (ADC counts)."));
@@ -44,5 +45,8 @@ void loop() {
     else Serial.println(abs(s.raw - centers[i]) <= centerBuffer ? 1 : 0);
     s.resetWindow();
   }
-  if (report) lastReport = now;
+  if (report) {
+    Serial.print(F("D8,")); Serial.println(digitalRead(8));
+    lastReport = now;
+  }
 }
