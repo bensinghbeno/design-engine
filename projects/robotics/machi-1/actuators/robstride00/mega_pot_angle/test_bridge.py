@@ -5,6 +5,18 @@ import bridge
 
 
 class BridgeTests(unittest.TestCase):
+    def test_pot_filter_rejects_spikes_and_tracks_sustained_motion(self):
+        knob = bridge.PotFilter(500)
+        for raw in [499, 501, 910, 500, 498, 502]:
+            self.assertEqual(knob.update(raw), 500)
+        ramp = [knob.update(1023) for _ in range(30)]
+        self.assertEqual(ramp, sorted(ramp))
+        self.assertLess(ramp[1], 1023)
+        self.assertEqual(ramp[-1], 1023)
+        for _ in range(30):
+            value = knob.update(0)
+        self.assertEqual(value, 0)
+
     def test_current_bounds(self):
         bridge.check_current(8, True)
         bridge.check_current(1, False)
@@ -41,7 +53,7 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(bridge.tracking_velocity(direction * bridge.ANGLE_TOL), 0)
 
     def test_wait_for_five_consecutive_center_samples(self):
-        readings = [200, 484, 484, 490, 479, 484, 487, 484, 489]
+        readings = [200, 484, 484, 505, 479, 484, 487, 484, 489]
         with patch('bridge.sample', side_effect=readings) as sample, patch('bridge.time.sleep'), patch('builtins.print') as output:
             bridge.wait_for_center(Mock())
         self.assertEqual(sample.call_count, len(readings))
@@ -53,8 +65,8 @@ class BridgeTests(unittest.TestCase):
                  [0, 135, 135, 135, 270])
         self.assertEqual([bridge.offset(x, 15) for x in (0, 479, 484, 489, 1023)],
                          [-15, 0, 0, 0, 15])
-        self.assertLess(bridge.offset(478, 15), 0)
-        self.assertGreater(bridge.offset(490, 15), 0)
+        self.assertLess(bridge.offset(463, 15), 0)
+        self.assertGreater(bridge.offset(505, 15), 0)
 
     @patch('bridge.secrets.token_hex', return_value='abcd1234')
     def test_samples(self, _):
@@ -79,10 +91,10 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(link.send.called, armed)
             self.assertEqual(link.stop.call_count, 2)
             if armed:
-                expected = bridge.tracking_velocity(bridge.math.radians(15))
+                expected = 0.0  # Isolated 1023 immediately after neutral is rejected.
                 link.write.assert_called_once_with(0x700A, expected)
                 trace.writerow.assert_called_once()
                 row = trace.writerow.call_args.args[0]
                 self.assertEqual(len(row), len(bridge.TRACE_FIELDS))
                 self.assertEqual(list(row[:7]), sorted(row[:7]))
-                self.assertEqual(row[7:], (1023, 15, 0, 0, expected, 1))
+                self.assertEqual(row[7:], (1023, 0, 0, 0, expected, 1))

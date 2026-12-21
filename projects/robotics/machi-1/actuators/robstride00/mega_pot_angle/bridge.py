@@ -49,6 +49,23 @@ MAX_COMMAND_RAD_S = 150 * math.tau / 60  # 150 shaft RPM in either direction.
 TRACK_PERIOD_S = .040  # Start-to-start target, including serial transactions.
 
 
+class PotFilter:
+    def __init__(self, center):
+        self.history = [center] * 3
+        self.level = self.accepted = center
+
+    def update(self, raw):
+        self.history = self.history[1:] + [raw]
+        median = sorted(self.history)[1]
+        self.level += .4 * (median - self.level)
+        value = round(self.level)
+        if abs(median - self.level) < 1 and median in (0, 1023):
+            self.accepted = median
+        elif abs(value - self.accepted) >= 4:
+            self.accepted = value
+        return self.accepted
+
+
 def acceleration_limit(angular=None, linear=None, radius=None):
     if linear is not None:
         if angular is not None or not 0 < linear <= 20:
@@ -136,6 +153,7 @@ def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secur
         anchor, last_progress, direction = origin, time.monotonic(), 0
         epoch = time.perf_counter()
         previous_target = previous_time = None
+        knob = PotFilter(center)
         def stamp():
             return round((time.perf_counter() - epoch) * 1000, 3)
         while True:
@@ -154,7 +172,7 @@ def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secur
             pot_request = stamp()
             raw = sample(pot)
             pot_received = stamp()
-            target = offset(raw, -span if reverse else span, center)
+            target = offset(knob.update(raw), -span if reverse else span, center)
             if neutral_trim:
                 target += neutral_trim * (1 - abs(target) / span)
             error = origin + math.radians(target) - here
