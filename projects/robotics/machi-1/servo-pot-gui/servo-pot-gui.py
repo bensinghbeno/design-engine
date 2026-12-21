@@ -102,7 +102,7 @@ def main():
             port.reset_input_buffer(); exchange(b'V', b'PREVIEW1')
             exchange(b'P', b'P')  # Apply the five PWM neutrals compiled during startup.
             ready = active = True
-            status.set('Mega ready · five servos holding saved neutrals')
+            status.set('Mega ready · servos holding saved neutrals')
         except (OSError, RuntimeError) as exc: fail(str(exc))
     def connect():
         nonlocal port
@@ -148,8 +148,12 @@ def main():
         entries[key].set(str(angle))
         status.set(f'{key}: {angle}° · ' + ('preset only (CAN motor)' if key=='RS00' else 'live · unsaved'))
     for row, (key, (name, default, low, high)) in enumerate(AXES.items(), 1):
-        pin = JOINTS[row-1][0]
-        card = cards[pin]
+        if key == 'D38':
+            card = tk.Frame(panel,bg='#16283a',padx=5,pady=3)
+            card.grid(row=6,column=0,columnspan=9,sticky='ew')
+            tk.Label(card,text='Gripper · D8 switch',bg='#16283a',fg='white').pack(side='left')
+        else:
+            card = cards[JOINTS[row-1][0]]
         tk.Label(card,text=f'{key}   ·   {low}…{high}°' + ('   ·   preset only' if key=='RS00' else ''),bg='#16283a',fg='#c3d4de').pack()
         controls = tk.Frame(card,bg='#16283a'); controls.pack(pady=3)
         values[key] = tk.IntVar(value=saved[key])

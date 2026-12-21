@@ -6,7 +6,7 @@ from statistics import median
 
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / 'calibration.json'
-LIMITS = {'A0': (21, 1002), 'A1': (21, 1002), 'A4': (475, 659), 'A8': (480, 970), 'A12': (269, 595), 'A5': (21, 1002)}
+LIMITS = {'A0': (21, 1002), 'A1': (21, 1002), 'A4': (475, 659), 'A8': (480, 970), 'A12': (269, 595), 'A5': (181, 779)}
 
 
 def validate(centers):
@@ -44,7 +44,7 @@ def stationary_centers(samples):
 AXES = {'RS00': ('Shoulder pitch · startup trim', 0, -135, 135),
         'D35': ('Shoulder roll', 80, 50, 100), 'D39': ('Elbow pitch', 120, 59, 161),
         'D41': ('Elbow yaw', 26, 0, 60), 'D36': ('Elbow roll', 135, 10, 260),
-        'D43': ('Wrist pitch', 120, 0, 180)}
+        'D43': ('Wrist pitch', 90, 0, 180), 'D38': ('Gripper', 90, 0, 180)}
 
 
 def load_config():

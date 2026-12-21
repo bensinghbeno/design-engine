@@ -11,9 +11,17 @@ Servo elbowRoll;    // D36, 270-degree scale
 #define NEUTRAL_D39 120
 #define NEUTRAL_D41 26
 #define NEUTRAL_D36 135
-#define NEUTRAL_D43 120
+#define NEUTRAL_D43 90
 #endif
 constexpr int elbowRollNeutral=NEUTRAL_D36;
+#ifndef NEUTRAL_D38
+#define NEUTRAL_D38 90
+#endif
+constexpr byte gripperPin=38;
+Servo gripper;
+constexpr byte gripperSwitchPin=8;
+int gripperNeutral=NEUTRAL_D38;
+int gripperTarget() { return digitalRead(gripperSwitchPin)==LOW ? 110 : gripperNeutral; }
 Servo wristPitch;   // D43, positional servo
 constexpr byte wristPitchPin=43;
 constexpr int shoulderRollMin=50, shoulderRollMax=100; // D35
@@ -21,7 +29,7 @@ constexpr int elbowPitchMin=59, elbowPitchMax=161; // D39, 270-degree scale
 constexpr int elbowYawMin=0, elbowYawMax=60; // D41
 constexpr int neutralBuffer=20; // Inclusive ADC counts either side of each pot center.
 constexpr int yawSweepMin=248, yawSweepMax=616, yawBuffer=neutralBuffer;
-constexpr int wristAdcMin=100, wristAdcMax=523, wristMin=20, wristMax=180;
+constexpr int wristAdcMin=180, wristAdcMax=780;
 int wristPotCenter=-1;
 // Servo and pot centers are configured together in calibration.json.
 constexpr int shoulderRollCenter=NEUTRAL_D35;
@@ -42,8 +50,9 @@ void updateWristPitch(unsigned long now, bool enabled) {
     if (now-since<500) return;
     ready=true;
   }
-  // The saved pot center gates pickup; the measured endpoints define travel.
-  int target=map(constrain(raw,wristAdcMin,wristAdcMax),wristAdcMin,wristAdcMax,wristMin,wristMax);
+  raw=constrain(raw,wristAdcMin,wristAdcMax);
+  int target=raw<=wristPotCenter ? map(raw,wristAdcMin,wristPotCenter,0,90)
+                                : map(raw,wristPotCenter,wristAdcMax,90,180);
   if (angle==target) return;
   angle+=(angle<target ? 1 : -1);
   wristPitch.write(angle);
@@ -69,6 +78,7 @@ bool calibrated=false;
 byte servoMask=0;
 bool limited=false;
 void attachSelected(byte mask) {
+  gripper.write(gripperTarget()); gripper.attach(gripperPin);
   servoMask=mask;
   if (mask&1) { shoulderRoll.writeMicroseconds(targetUs); shoulderRoll.attach(35); }
   if (mask&2) { elbowPitch.writeMicroseconds(pitchPulse(elbowPitchCenter)); elbowPitch.attach(39,500,2500); }
@@ -183,7 +193,7 @@ unsigned long previewTime;
 void releasePreview() {
   if (groupPreview) {
     shoulderRoll.detach(); elbowPitch.detach(); elbowYaw.detach(); elbowRoll.detach(); wristPitch.detach();
-    groupPreview=false;
+    gripper.detach(); groupPreview=false;
   }
   if (previewServo) previewServo->detach();
   previewServo=nullptr;
@@ -207,8 +217,10 @@ void request() {
     if (pin==39 && deg>=elbowPitchMin && deg<=elbowPitchMax) s=&elbowPitch;
     if (pin==36 && deg>=10 && deg<=260) s=&elbowRoll;
     if (pin==43 && deg<=180) { s=&wristPitch; lo=1000; hi=2000; }
+    if (pin==gripperPin && deg<=180) s=&gripper;
     if (!s) return;
     if (pin==39 || pin==36) { lo=500; hi=2500; scale=270; }
+    if (s==&gripper) { gripperNeutral=deg; deg=gripperTarget(); }
     int pulse=map(deg,0,scale,lo,hi);
     if (!groupPreview && previewServo!=s) {
       releasePreview(); s->writeMicroseconds(pulse); s->attach(pin,lo,hi); previewServo=s;
@@ -223,6 +235,7 @@ void request() {
       center=center*10+line[i]-'0';
     }
     if (center<=neutralBuffer || center>=1023-neutralBuffer) return;
+    if (line[0]=='W' && (center<=wristAdcMin || center>=wristAdcMax)) return;
     if (line[0]=='K') elbowRollPotCenter=center; else wristPotCenter=center;
     Serial.write(line,used); Serial.println(); return;
   }
@@ -292,7 +305,7 @@ void request() {
 }
 
 void setup() {
-  pinMode(8, INPUT_PULLUP);  // Gripper switch shorts D8 to GND when pressed.
+  pinMode(gripperSwitchPin, INPUT_PULLUP);  // Switch shorts D8 to GND when pressed.
   Serial.begin(115200);
   // No PWM until the host explicitly selects the session's actuators.
 }
@@ -308,6 +321,7 @@ void loop() {
   if (previewServo && now-previewTime>750) releasePreview();
   if (now-lastTick<20) return;
   lastTick=now;
+  if (gripper.attached()) gripper.write(gripperTarget());
   if (!calibrated) return;
   if (limited && now-lastCommand>200) {
     if (shoulderRoll.attached()) shoulderRoll.detach();
@@ -315,6 +329,7 @@ void loop() {
     if (elbowYaw.attached()) elbowYaw.detach();
     if (elbowRoll.attached()) elbowRoll.detach();
     if (wristPitch.attached()) wristPitch.detach();
+    if (gripper.attached()) gripper.detach();
     servoMask=0; // Latched off until board reset.
   }
   if (!limited || (servoMask&16)) updateWristPitch(now, commanded && now-lastCommand<=200);
