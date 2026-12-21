@@ -21,7 +21,7 @@ constexpr byte gripperPin=38;
 Servo gripper;
 constexpr byte gripperSwitchPin=8;
 int gripperNeutral=NEUTRAL_D38;
-int gripperTarget() { return digitalRead(gripperSwitchPin)==LOW ? 110 : gripperNeutral; }
+int gripperTarget() { return digitalRead(gripperSwitchPin)==LOW ? 115 : gripperNeutral; }
 Servo wristPitch;   // D43, positional servo
 constexpr byte wristPitchPin=43;
 constexpr int shoulderRollMin=50, shoulderRollMax=100; // D35
