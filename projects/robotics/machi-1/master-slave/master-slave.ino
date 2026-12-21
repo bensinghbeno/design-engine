@@ -21,7 +21,7 @@ constexpr int elbowPitchMin=59, elbowPitchMax=161; // D39, 270-degree scale
 constexpr int elbowYawMin=0, elbowYawMax=60; // D41
 constexpr int neutralBuffer=20; // Inclusive ADC counts either side of each pot center.
 constexpr int yawSweepMin=248, yawSweepMax=616, yawBuffer=neutralBuffer;
-constexpr int wristMin=0, wristMax=180;
+constexpr int wristAdcMin=100, wristAdcMax=523, wristMin=20, wristMax=180;
 int wristPotCenter=-1;
 // Servo and pot centers are configured together in calibration.json.
 constexpr int shoulderRollCenter=NEUTRAL_D35;
@@ -42,8 +42,8 @@ void updateWristPitch(unsigned long now, bool enabled) {
     if (now-since<500) return;
     ready=true;
   }
-  // Increasing A5 increases pitch; at or above the neutral band, hold 180.
-  int target=raw<low ? map(raw,0,low,wristMin,wristStartDegrees) : wristStartDegrees;
+  // The saved pot center gates pickup; the measured endpoints define travel.
+  int target=map(constrain(raw,wristAdcMin,wristAdcMax),wristAdcMin,wristAdcMax,wristMin,wristMax);
   if (angle==target) return;
   angle+=(angle<target ? 1 : -1);
   wristPitch.write(angle);
@@ -178,13 +178,22 @@ void updateElbow(unsigned long now, bool enabled) {
 }
 
 Servo *previewServo=nullptr;
+bool groupPreview=false;
 unsigned long previewTime;
 void releasePreview() {
+  if (groupPreview) {
+    shoulderRoll.detach(); elbowPitch.detach(); elbowYaw.detach(); elbowRoll.detach(); wristPitch.detach();
+    groupPreview=false;
+  }
   if (previewServo) previewServo->detach();
   previewServo=nullptr;
 }
 
 void request() {
+  if (!calibrated && used==1 && line[0]=='P' && !previewServo) {
+    attachSelected(31); groupPreview=true; previewServo=&shoulderRoll;
+    previewTime=millis(); Serial.println('P'); return;
+  }
   if (!calibrated && used==1 && line[0]=='V') { Serial.println(F("PREVIEW1")); return; }
   if (!calibrated && used==1 && line[0]=='X') { releasePreview(); return; }
   if (!calibrated && used==1 && line[0]=='H' && previewServo) { previewTime=millis(); Serial.println('H'); return; }
@@ -201,7 +210,7 @@ void request() {
     if (!s) return;
     if (pin==39 || pin==36) { lo=500; hi=2500; scale=270; }
     int pulse=map(deg,0,scale,lo,hi);
-    if (previewServo!=s) {
+    if (!groupPreview && previewServo!=s) {
       releasePreview(); s->writeMicroseconds(pulse); s->attach(pin,lo,hi); previewServo=s;
     }
     s->writeMicroseconds(pulse); previewTime=millis(); Serial.write(line,used); Serial.println(); return;

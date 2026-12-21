@@ -97,11 +97,12 @@ def main():
         if port.readline().strip() != expected:
             raise RuntimeError('No valid Mega reply. Check port and install the live-preview firmware.')
     def probe():
-        nonlocal ready
+        nonlocal ready, active
         try:
             port.reset_input_buffer(); exchange(b'V', b'PREVIEW1')
-            ready = True
-            status.set('Mega ready · support the arm before moving a servo')
+            exchange(b'P', b'P')  # Apply the five PWM neutrals compiled during startup.
+            ready = active = True
+            status.set('Mega ready · five servos holding saved neutrals')
         except (OSError, RuntimeError) as exc: fail(str(exc))
     def connect():
         nonlocal port
@@ -187,7 +188,7 @@ def main():
         for pin,v in measured.items(): staged[pin].set(v)
         status.set('Saved · captured pot neutrals and applied servo presets')
     ttk.Label(panel, text='−/+ : 1 degree     0 : restore factory neutral').grid(row=9,columnspan=5,pady=8)
-    ttk.Button(panel, text='Release servo', command=lambda: (release(), status.set('Servo released'))).grid(row=7,column=0)
+    ttk.Button(panel, text='Release servos', command=lambda: (release(), status.set('Servos released'))).grid(row=7,column=0)
     ttk.Button(panel, text='Save pots + servos', command=persist).grid(row=7,column=1,columnspan=4)
     ttk.Label(panel, textvariable=status).grid(row=8,columnspan=5,pady=6)
     def flash():

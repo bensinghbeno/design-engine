@@ -129,7 +129,8 @@ def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secur
             raise PotNotNeutral('Center the potentiometer before arming')
         _, speed, temp = link.last_feedback
         if not abs(speed) < .08 or not temp < 60:
-            raise RuntimeError('Motor must be stationary and below 60 C')
+            raise RuntimeError(f'RS00 not armed: speed={speed:.4f} rad/s (require |speed| < 0.08), '
+                               f'temperature={temp:.1f} C (require < 60 C)')
         link.send(3)
         announce_ready = True
         anchor, last_progress, direction = origin, time.monotonic(), 0
