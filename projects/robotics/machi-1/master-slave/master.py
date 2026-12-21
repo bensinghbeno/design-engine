@@ -20,21 +20,25 @@ import serial
 
 ROLL_BUFFER = PICKUP_BUFFER = bridge.POT_DEADBAND  # Match Mega neutralBuffer.
 ROLL_MIN_DEG, ROLL_NEUTRAL_DEG, ROLL_MAX_DEG = 50, 80, 100
-ROLL_LOW_ADC, ROLL_HIGH_ADC = 454, 680
+ROLL_HALF_SPAN_ADC = 276
 
 
 def roll_angle(adc, center, neutral=ROLL_NEUTRAL_DEG):
-    adc = max(ROLL_LOW_ADC, min(ROLL_HIGH_ADC, adc))
-    if adc <= center:
-        return round(neutral + (center-adc)*(ROLL_MAX_DEG-neutral)/(center-ROLL_LOW_ADC))
-    return round(neutral - (adc-center)*(neutral-ROLL_MIN_DEG)/(ROLL_HIGH_ADC-center))
+    sweep_low, sweep_high = center - ROLL_HALF_SPAN_ADC, center + ROLL_HALF_SPAN_ADC
+    adc = max(sweep_low, min(sweep_high, adc))
+    low, high = center - ROLL_BUFFER, center + ROLL_BUFFER
+    if adc < low:
+        return round(neutral + (low-adc)*(ROLL_MAX_DEG-neutral)/(low-sweep_low))
+    if adc > high:
+        return round(neutral - (adc-high)*(neutral-ROLL_MIN_DEG)/(sweep_high-high))
+    return neutral
 
 
 def servo_loop(port, stop, errors, centers, selected=None, neutral=ROLL_NEUTRAL_DEG):
     def waiting(pin):
         return f'waiting (hold {centers[pin]-PICKUP_BUFFER}..{centers[pin]+PICKUP_BUFFER} for 500 ms)'
     ready = False
-    accepted = centers['A4']
+    knob = bridge.PotFilter(centers['A4'], extra_smooth=True)
     target = neutral
     next_report = 0.0
     last_elbow_state = None
@@ -59,10 +63,8 @@ def servo_loop(port, stop, errors, centers, selected=None, neutral=ROLL_NEUTRAL_
             was_ready = ready
             sent_target = target
             ready |= abs(adc - center) <= PICKUP_BUFFER
-            sample = center if abs(adc - center) <= ROLL_BUFFER else max(ROLL_LOW_ADC, min(ROLL_HIGH_ADC, adc))
-            if ready and (abs(sample - accepted) >= 4 or sample in (ROLL_LOW_ADC, center, ROLL_HIGH_ADC)):
-                accepted = sample
-                target = roll_angle(sample, center, neutral)
+            if ready:
+                target = roll_angle(knob.update(adc), center, neutral)
             if start >= next_report or ready != was_ready or elbow_state != last_elbow_state:
                 state = ('tracking' if ready else
                          f"waiting (move A4 to {centers['A4']-PICKUP_BUFFER}..{centers['A4']+PICKUP_BUFFER})")
