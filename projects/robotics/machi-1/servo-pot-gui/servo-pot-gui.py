@@ -1,6 +1,7 @@
-"""Live Mega PWM servo calibration; Save persists the displayed presets."""
+"""Uno input calibration with optional, explicitly connected Mega servo preview."""
 import serial
-import subprocess
+import argparse
+from time import monotonic
 from collections import deque
 import sys
 from pathlib import Path
@@ -8,12 +9,25 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'master-slave'))
-from pot_centers import AXES, CONFIG, load_config, save, stationary_centers
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'pot-test'))
-from pot_gui import JOINTS, PINS
+from pot_centers import AXES, load_config, save, stationary_centers
 import math
 
-PORT = '/dev/ttyACM0'
+# Calibration keys are legacy Mega pins; Uno telemetry is in joint order.
+JOINTS = (('A0','Shoulder pitch'), ('A4','Shoulder roll'), ('A8','Elbow pitch'),
+          ('A12','Elbow yaw'), ('A1','Elbow roll'), ('A5','Wrist pitch'))
+PINS = tuple(pin for pin, _ in JOINTS)
+
+def parse_uno(line):
+    fields = line.split()
+    names = [b'A0', b'A1', b'A2', b'A3', b'A4', b'A5', b'D2']
+    if len(fields) != len(names): raise ValueError('Incomplete Uno frame')
+    values = []
+    for field, name in zip(fields, names):
+        key, _, raw = field.partition(b'=')
+        if key != name or not raw.isdigit() or int(raw) > (1 if key == b'D2' else 1023):
+            raise ValueError('Invalid Uno frame')
+        values.append(int(raw))
+    return dict(zip(PINS, values[:6])), values[-1]
 
 
 class Gauge(tk.Canvas):
@@ -46,6 +60,12 @@ class Gauge(tk.Canvas):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--uno-port', default='/dev/ttyACM0')
+    parser.add_argument('--mega-port', help='Optional Mega running preview firmware (no upload)')
+    args = parser.parse_args()
+    if args.mega_port and Path(args.mega_port).resolve() == Path(args.uno_port).resolve():
+        parser.error('Uno and Mega must use different ports')
     root = tk.Tk()
     root.title('Pot and actuator neutral calibration')
     try:
@@ -56,7 +76,7 @@ def main():
     header = tk.Frame(root,bg='#101e2d',padx=14,pady=8)
     header.pack(fill='x')
     tk.Label(header,text='Joint calibration',bg='#101e2d',fg='white',font=('TkDefaultFont',-23,'bold')).pack(side='left')
-    switch = tk.StringVar(value='D8 gripper: —')
+    switch = tk.StringVar(value='D2 gripper: —')
     tk.Label(header,textvariable=switch,bg='#101e2d',fg='#46ddc4').pack(side='right')
     panel = ttk.Frame(root,padding=6)
     panel.pack(side='bottom',fill='x')
@@ -70,11 +90,15 @@ def main():
     for i, (pin, name) in enumerate(JOINTS):
         card = cards[pin] = tk.Frame(monitor,bg='#16283a',padx=5,pady=5)
         card.grid(row=i//3,column=i%3,padx=4,pady=4,sticky='nsew')
-        tk.Label(card,text=f'{name}  ·  {pin}',bg='#16283a',fg='white',font=('TkDefaultFont',-17,'bold')).pack()
+        tk.Label(card,text=f'{name}  ·  Uno A{i}',bg='#16283a',fg='white',font=('TkDefaultFont',-17,'bold')).pack()
         dials[pin] = Gauge(card, centers[pin]); dials[pin].pack(fill='both',expand=True)
     values = {}
     entries = {}
-    status = tk.StringVar(value='Compiling and flashing Mega firmware…')
+    status = tk.StringVar(value='Waiting for Uno telemetry…')
+    uno = None
+    last_frame = monotonic()
+    pending = bytearray()
+    input_ready = False
     port = None
     ready = active = False
     def release():
@@ -84,11 +108,13 @@ def main():
             try: port.write(b'X\n')
             except OSError: pass
     def fail(message):
-        nonlocal ready
+        nonlocal ready, input_ready
+        input_ready = False
         ready = False
         for pin in PINS:
             samples[pin].clear(); dials[pin].update_value()
-        switch.set('D8 gripper: —')
+        switch.set('D2 gripper: —')
+        if uno: uno.close()
         release()
         if port: port.close()
         status.set(message)
@@ -100,30 +126,37 @@ def main():
         nonlocal ready, active
         try:
             port.reset_input_buffer(); exchange(b'V', b'PREVIEW1')
-            exchange(b'P', b'P')  # Apply the five PWM neutrals compiled during startup.
-            ready = active = True
-            status.set('Mega ready · servos holding saved neutrals')
+            ready = True
+            status.set('Mega preview ready · Apply to move a servo')
         except (OSError, RuntimeError) as exc: fail(str(exc))
     def connect():
-        nonlocal port
+        nonlocal port, uno, last_frame
         try:
-            port = serial.Serial(PORT, 115200, timeout=.25, write_timeout=.2, exclusive=True)
-            root.after(2500, probe)
+            uno = serial.Serial(args.uno_port, 115200, timeout=0, exclusive=True)
+            last_frame = monotonic()
+            if args.mega_port:
+                port = serial.Serial(args.mega_port, 115200, timeout=.25, write_timeout=.2, exclusive=True)
+                root.after(2500, lambda: probe() if port.is_open else None)
         except OSError as exc: fail(str(exc))
     def heartbeat():
-        if ready:
+        nonlocal input_ready, last_frame
+        if uno and uno.is_open:
             try:
-                if active: exchange(b'H', b'H')
-                port.write(b'S00000000\nG00000000\n')
-                fields = port.readline().split()
-                if len(fields)!=10 or fields[0]!=b'S00000000': raise ValueError('Invalid pot snapshot')
-                readings = list(map(int, fields[1:7]))
-                if not all(0<=v<=1023 for v in readings): raise ValueError('Invalid ADC reading')
-                state = port.readline().strip()
-                if state not in (b'D8,0', b'D8,1'): raise ValueError('Invalid gripper reading')
-                switch.set('D8 gripper: ' + ('Pressed (LOW)' if state==b'D8,0' else 'Released (HIGH)'))
-                for pin,v in zip(PINS, readings):
-                    samples[pin].append(v); dials[pin].update_value(v)
+                pending.extend(uno.read(4096))
+                while b'\n' in pending:
+                    line, _, tail = pending.partition(b'\n'); pending[:] = tail
+                    try: readings, state = parse_uno(bytes(line))
+                    except ValueError:
+                        if input_ready: raise
+                        continue  # Port may open mid-frame.
+                    if not input_ready: status.set('Uno inputs live')
+                    input_ready = True; last_frame = monotonic()
+                    switch.set('D2 gripper: ' + ('Pressed (LOW)' if state==0 else 'Released (HIGH)'))
+                    for pin,v in readings.items():
+                        samples[pin].append(v); dials[pin].update_value(v)
+                if len(pending)>512 or monotonic()-last_frame > (1 if input_ready else 5):
+                    raise ValueError('No fresh Uno telemetry · check port and relaunch')
+                if ready and active: exchange(b'H', b'H')
             except (ValueError, OSError, RuntimeError) as exc: fail(str(exc))
         root.after(150, heartbeat)
     def adjust(key, delta):
@@ -138,7 +171,8 @@ def main():
         else:
             angle = default if delta == 0 else min(high, max(low, values[key].get() + delta))
         if key != 'RS00':
-            if not ready:
+            if not ready or not input_ready:
+                status.set('Live adjustment needs Uno input and --mega-port')
                 return
             cmd = f'J{key[1:]}{angle:03d}'.encode()
             try: exchange(cmd, cmd)
@@ -151,7 +185,7 @@ def main():
         if key in ('D38', 'D40'):
             card = tk.Frame(panel,bg='#16283a',padx=5,pady=3)
             card.grid(row=6,column=0 if key=='D38' else 5,columnspan=4,sticky='ew')
-            tk.Label(card,text=f'{name} · D8 switch',bg='#16283a',fg='white').pack()
+            tk.Label(card,text=f'{name} · D2 switch',bg='#16283a',fg='white').pack()
         else:
             card = cards[JOINTS[row-1][0]]
         tk.Label(card,text=f'{key}   ·   {low}…{high}°' + ('   ·   preset only' if key=='RS00' else ''),bg='#16283a',fg='#c3d4de').pack()
@@ -172,7 +206,7 @@ def main():
             widget.configure(text=f'Neutral ADC  ·  {staged[p].get()}')
         staged[pin].trace_add('write',refresh)
     def capture():
-        if not ready: return
+        if not input_ready: return
         try: measured = stationary_centers(samples)
         except ValueError as exc:
             status.set(str(exc)); return
@@ -180,8 +214,8 @@ def main():
         status.set('Pot neutrals captured · not yet saved')
     ttk.Button(panel,text='Capture pot neutrals',command=capture).grid(row=7,column=6,columnspan=3)
     def persist():
-        if not ready:
-            status.set('Not saved · connect the Mega to capture pot neutrals'); return
+        if not input_ready:
+            status.set('Not saved · connect the Uno to capture pot neutrals'); return
         if any(entries[k].get() != str(v.get()) for k,v in values.items()):
             messagebox.showwarning('Unapplied edit', 'Click Apply for each manually edited angle before saving.'); return
         try:
@@ -195,31 +229,12 @@ def main():
     ttk.Button(panel, text='Release servos', command=lambda: (release(), status.set('Servos released'))).grid(row=7,column=0)
     ttk.Button(panel, text='Save pots + servos', command=persist).grid(row=7,column=1,columnspan=4)
     ttk.Label(panel, textvariable=status).grid(row=8,columnspan=5,pady=6)
-    def flash():
-        flags = ' '.join(f'-DNEUTRAL_{pin}={deg}' for pin, deg in saved.items() if pin != 'RS00')
-        try:
-            if subprocess.run(['fuser', PORT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
-                fail('Mega is busy. Close the bridge or serial monitor and relaunch.'); return
-            upload = subprocess.Popen(['arduino-cli', 'compile', '--fqbn', 'arduino:avr:mega',
-                                       '--build-property', 'compiler.cpp.extra_flags=' + flags,
-                                       '--upload', '--verify', '--port', PORT, str(CONFIG.parent)])
-        except OSError as exc:
-            fail(str(exc)); return
-        def finish():
-            result = upload.poll()
-            if result is None:
-                root.after(100, finish)
-            elif result:
-                fail(f'Firmware upload failed ({result}). Check terminal output and relaunch.')
-            else:
-                status.set('Firmware verified · connecting to Mega…')
-                connect()
-        finish()
-    root.after_idle(flash)
+    root.after_idle(connect)
     root.after(150, heartbeat)
     try: root.mainloop()
     finally:
         release()
+        if uno: uno.close()
         if port: port.close()
 
 
