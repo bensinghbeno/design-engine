@@ -1,7 +1,7 @@
 """Uno input calibration with optional, explicitly connected Mega servo preview."""
 import serial
 import argparse
-from uno_udp import LocalReceiver
+from uno_udp import LocalReceiver, wifi_ipv4, HOST, DEFAULT_PORT
 from time import monotonic
 from collections import deque
 import sys
@@ -66,7 +66,13 @@ def main():
     inputs.add_argument('--uno-port', default='/dev/ttyACM0')
     inputs.add_argument('--udp-port', type=int, help='Receive Uno snapshots on localhost instead of opening USB')
     parser.add_argument('--mega-port', help='Optional Mega running preview firmware (no upload)')
+    inputs.add_argument('--wifi', action='store_true', help='Listen on Wi-Fi for Uno telemetry (UDP 45715)')
     args = parser.parse_args()
+    wifi = wifi_ipv4()
+    if args.wifi:
+        if not wifi: parser.error('No active Wi-Fi IPv4 address found')
+        if args.mega_port: parser.error('Wi-Fi mode is for telemetry only; omit --mega-port')
+        args.udp_port = DEFAULT_PORT
     if args.udp_port is not None and not 1 <= args.udp_port <= 65535:
         parser.error('Invalid UDP port')
     if not args.udp_port and args.mega_port and Path(args.mega_port).resolve() == Path(args.uno_port).resolve():
@@ -80,9 +86,15 @@ def main():
     root.configure(bg='#101e2d')
     header = tk.Frame(root,bg='#101e2d',padx=14,pady=8)
     header.pack(fill='x')
-    tk.Label(header,text='Joint calibration',bg='#101e2d',fg='white',font=('TkDefaultFont',-23,'bold')).pack(side='left')
+    endpoint = f'Listening: {wifi}:{args.udp_port}/UDP' if args.wifi else f'Wi-Fi IP: {wifi or "unavailable"}'
+    for col in (0, 2): header.columnconfigure(col, weight=1, uniform='side')
+    tk.Label(header,text='Joint calibration',bg='#101e2d',fg='white',font=('TkDefaultFont',-23,'bold')).grid(row=0,column=0,sticky='w')
+    tk.Label(header,text=endpoint,bg='#101e2d',fg='white').grid(row=1,column=0,sticky='w')
+    badge = tk.Label(header,text='WAITING',bg='#facc15',fg='#102018',width=12,
+                     padx=10,pady=6,font=('TkDefaultFont',-18,'bold'))
+    badge.grid(row=0,column=1,rowspan=2)
     switch = tk.StringVar(value='D2 gripper: —')
-    tk.Label(header,textvariable=switch,bg='#101e2d',fg='#46ddc4').pack(side='right')
+    tk.Label(header,textvariable=switch,bg='#101e2d',fg='#46ddc4').grid(row=0,column=2,rowspan=2,sticky='e')
     panel = ttk.Frame(root,padding=6)
     panel.pack(side='bottom',fill='x')
     monitor = tk.Frame(root,bg='#101e2d')
@@ -115,6 +127,7 @@ def main():
     def fail(message):
         nonlocal ready, input_ready
         input_ready = False
+        badge.configure(text='WAITING',bg='#facc15')
         ready = False
         for pin in PINS:
             samples[pin].clear(); dials[pin].update_value()
@@ -138,7 +151,7 @@ def main():
         nonlocal port, uno, last_frame
         try:
             if args.udp_port:
-                uno = LocalReceiver(args.udp_port)
+                uno = LocalReceiver(args.udp_port, wifi if args.wifi else HOST)
             else:
                 uno = serial.Serial(args.uno_port, 115200, timeout=0, exclusive=True)
             last_frame = monotonic()
@@ -157,7 +170,9 @@ def main():
                     except ValueError:
                         if input_ready: raise
                         continue  # Port may open mid-frame.
-                    if not input_ready: status.set('Uno inputs live')
+                    if not input_ready:
+                        badge.configure(text='CONNECTED',bg='#4ade80')
+                        status.set('Uno inputs live')
                     input_ready = True; last_frame = monotonic()
                     switch.set('D2 gripper: ' + ('Pressed (LOW)' if state==0 else 'Released (HIGH)'))
                     for pin,v in readings.items():
