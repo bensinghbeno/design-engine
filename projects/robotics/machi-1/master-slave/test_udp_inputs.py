@@ -15,8 +15,8 @@ class UdpTest(unittest.TestCase):
                 tx.sendto(packet, rx.getsockname())
                 bridge.refresh()
             mega.write.assert_called_once_with(b'U0001000200030004000500061\n')
-            with patch('udp_inputs.time.monotonic', return_value=bridge.received+.99):
+            with patch('udp_inputs.time.monotonic', return_value=bridge.received+2.99):
                 self.assertTrue(bridge.refresh())
-            with patch('udp_inputs.time.monotonic', return_value=bridge.received+1.0):
+            with patch('udp_inputs.time.monotonic', return_value=bridge.received+3.0):
                 with self.assertRaises(RuntimeError): bridge.write(b'R')
             self.assertEqual(mega.write.call_count, 1)

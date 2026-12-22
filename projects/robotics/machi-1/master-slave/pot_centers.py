@@ -6,7 +6,7 @@ from statistics import median
 
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / 'calibration.json'
-LIMITS = {'A0': (21, 1002), 'A1': (21, 1002), 'A4': (475, 659), 'A8': (480, 970), 'A12': (269, 595), 'A5': (181, 779)}
+LIMITS = {'A0': (21, 1002), 'A1': (21, 1002), 'A4': (21, 1002), 'A8': (480, 970), 'A12': (269, 595), 'A5': (181, 779)}
 
 
 def validate(centers):
@@ -14,7 +14,7 @@ def validate(centers):
         raise ValueError('Expected centers for ' + ', '.join(LIMITS))
     for pin, (low, high) in LIMITS.items():
         if type(centers[pin]) is not int or not low <= centers[pin] <= high:
-            raise ValueError(f'{pin}: center must be an integer in {low}..{high}')
+            raise ValueError(f'{pin}: center must be an integer in {low}..{high}; got {centers[pin]!r}')
     return centers
 
 

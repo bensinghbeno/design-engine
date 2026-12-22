@@ -1,6 +1,13 @@
 """Uno input calibration with optional, explicitly connected Mega servo preview."""
 import serial
+from serial.tools.list_ports import comports
 import argparse
+import errno
+import os
+import socket
+import signal
+import struct
+from time import sleep
 from uno_udp import LocalReceiver, wifi_ipv4, HOST, DEFAULT_PORT
 from time import monotonic
 from collections import deque
@@ -17,6 +24,13 @@ import math
 JOINTS = (('A0','Shoulder pitch'), ('A4','Shoulder roll'), ('A8','Elbow pitch'),
           ('A12','Elbow yaw'), ('A1','Elbow roll'), ('A5','Wrist pitch'))
 PINS = tuple(pin for pin, _ in JOINTS)
+
+def calibration_error(exc):
+    pin, _, detail = str(exc).partition(': ')
+    if detail and pin in PINS:
+        index = PINS.index(pin)
+        return f'{JOINTS[index][1]} (Uno A{index}): {detail}'
+    return str(exc)
 
 def parse_uno(line):
     fields = line.split()
@@ -60,6 +74,29 @@ class Gauge(tk.Canvas):
         self.create_text(x,h*.88,text='—' if self.raw is None else str(self.raw),fill='white',font=('TkDefaultFont',-20,'bold'))
 
 
+def claim_gui():
+    address = f'\0machi-servo-pot-gui-{os.getuid()}'
+    control = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    control.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+    control.setblocking(False)
+    deadline = monotonic() + 6
+    while True:
+        try:
+            control.bind(address)
+            return control
+        except OSError as exc:
+            if exc.errno != errno.EADDRINUSE: raise
+        if monotonic() >= deadline:
+            control.close()
+            raise SystemExit('Previous GUI did not finish shutting down; replacement not started.')
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as notify:
+                notify.setblocking(False)
+                notify.sendto(b'relaunch', address)
+        except (ConnectionRefusedError, BlockingIOError): pass
+        sleep(.1)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     inputs = parser.add_mutually_exclusive_group()
@@ -76,12 +113,27 @@ def main():
         parser.error('Invalid UDP port')
     if not args.udp_port and args.mega_port and Path(args.mega_port).resolve() == Path(args.uno_port).resolve():
         parser.error('Uno and Mega must use different ports')
+    signal.signal(signal.SIGTSTP, signal.SIG_IGN)  # Keep Tk responsive to relaunch after Ctrl+Z.
+    with claim_gui() as control:
+        run_gui(args, wifi, control)
+
+
+def run_gui(args, wifi, control):
     root = tk.Tk()
+    def check_relaunch():
+        try:
+            msg, credentials, _, _ = control.recvmsg(16, socket.CMSG_SPACE(12))
+            if msg == b'relaunch' and any(level == socket.SOL_SOCKET and kind == socket.SCM_CREDENTIALS and
+                    struct.unpack('3i', data)[1] == os.getuid() for level, kind, data in credentials):
+                root.destroy(); return
+        except BlockingIOError: pass
+        root.after(100, check_relaunch)
+    root.after(100, check_relaunch)
     root.title('Pot and actuator neutral calibration')
     try:
         centers, saved = load_config()
     except (ValueError, OSError) as exc:
-        messagebox.showerror('Cannot load calibration', str(exc)); root.destroy(); return
+        messagebox.showerror('Cannot load calibration', calibration_error(exc)); root.destroy(); return
     root.configure(bg='#101e2d')
     header = tk.Frame(root,bg='#101e2d',padx=14,pady=8)
     header.pack(fill='x')
@@ -117,12 +169,24 @@ def main():
     input_ready = False
     port = None
     ready = active = False
+    mega_status = tk.StringVar(value='Mega: not connected')
+    ttk.Label(header,textvariable=mega_status).grid(row=2,column=2,sticky='e')
+    def mega_candidates():
+        return [p.device for p in comports() if p.vid in (0x2341, 0x2a03) and p.pid in (0x0042, 0x0010)]
     udp_firmware = False
     latest_snapshot = None
     manual = False
     neutral_snapshot = ('U'+''.join(f'{centers[p]:04d}' for p in PINS)+'1\n').encode()
     def toggle_mode():
-        nonlocal manual, input_ready, latest_snapshot, last_frame, uno
+        nonlocal manual, input_ready, latest_snapshot, last_frame, uno, port
+        if not manual and port is None:
+            candidates = mega_candidates()
+            if len(candidates) != 1:
+                messagebox.showwarning('Select Mega port', 'No unique Arduino Mega detected. Relaunch with --mega-port and its device path.'); return
+            try: port = serial.Serial(candidates[0], 115200, timeout=.25, write_timeout=.2, exclusive=True)
+            except OSError as exc:
+                messagebox.showerror('Cannot open Mega', str(exc)); return
+            root.after(2500, probe)
         release()
         manual = not manual
         input_ready = False
@@ -140,7 +204,7 @@ def main():
         mode_button.configure(text='Switch to Wi-Fi mode' if manual else 'Switch to manual mode')
         status.set('Manual preview · use Apply or +/−' if manual else 'Waiting for Uno telemetry…')
     mode_button = ttk.Button(header,text='Switch to manual mode',command=toggle_mode)
-    if args.udp_port and args.mega_port: mode_button.grid(row=2,column=1)
+    if args.udp_port: mode_button.grid(row=2,column=1)
     def release():
         nonlocal active
         active = False
@@ -152,6 +216,7 @@ def main():
         input_ready = False
         badge.configure(text='WAITING',bg='#facc15')
         ready = False
+        mega_status.set('Mega: preview unavailable')
         for pin in PINS:
             samples[pin].clear(); dials[pin].update_value()
         switch.set('D2 gripper: —')
@@ -182,6 +247,7 @@ def main():
                 udp_firmware = True
                 root.after(175, probe); return
             ready = True
+            mega_status.set(f'Mega: preview ready · {port.port}')
             status.set('Mega preview ready · Apply to move a servo')
         except (OSError, RuntimeError) as exc: fail(str(exc))
     def connect():
@@ -192,8 +258,12 @@ def main():
             else:
                 uno = serial.Serial(args.uno_port, 115200, timeout=0, exclusive=True)
             last_frame = monotonic()
-            if args.mega_port:
-                port = serial.Serial(args.mega_port, 115200, timeout=.25, write_timeout=.2, exclusive=True)
+            candidates = [args.mega_port] if args.mega_port else mega_candidates() if args.wifi else []
+            if len(candidates) == 1:
+                try: port = serial.Serial(candidates[0], 115200, timeout=.25, write_timeout=.2, exclusive=True)
+                except OSError as exc:
+                    mega_status.set(f'Mega unavailable: {exc}'); return
+                mega_status.set(f'Mega: checking preview · {port.port}')
                 root.after(2500, lambda: probe() if port.is_open else None)
         except OSError as exc: fail(str(exc))
     def heartbeat():
@@ -266,9 +336,35 @@ def main():
         entries[key] = tk.StringVar(value=str(saved[key]))
         entry = ttk.Entry(controls, textvariable=entries[key], width=5, justify='center')
         entry.grid(row=row, column=1)
+        entry.bind('<Return>', lambda _, k=key: adjust(k, None))
         ttk.Button(controls, width=5,text='Apply', command=lambda k=key: adjust(k, None)).grid(row=row, column=5)
         for col, (label, delta) in enumerate((('−', -1), ('0', 0), ('+', 1)), 2):
             ttk.Button(controls, text=label, width=2, command=lambda k=key,d=delta: adjust(k,d)).grid(row=row,column=col)
+    def apply_all():
+        nonlocal active
+        if not ready or not (manual or input_ready):
+            status.set('Apply all needs a ready Mega preview · switch to manual mode or connect Uno inputs'); return
+        angles = {}
+        for key, (_, _, low, high) in AXES.items():
+            if key == 'RS00': continue  # CAN preset only, not a PWM servo.
+            try: angle = int(entries[key].get())
+            except ValueError: angle = low-1
+            if not low <= angle <= high:
+                status.set(f'Nothing applied · {key}: enter a whole number from {low} to {high}°'); return
+            angles[key] = angle
+        try:
+            # P starts group preview only when no previous preview is active.
+            if active: release()
+            exchange(b'P', b'P')
+            active = True
+            for key, angle in angles.items():
+                cmd = f'J{key[1:]}{angle:03d}'.encode()
+                exchange(cmd, cmd)
+                values[key].set(angle); entries[key].set(str(angle))
+        except (OSError, RuntimeError) as exc:
+            fail(f'Group preview interrupted: {exc}'); return
+        status.set(f'Applied {len(angles)} PWM servo positions · unsaved')
+    ttk.Button(panel, text='Apply all servos', command=apply_all).grid(row=7,column=5)
     staged = {}
     for i,(pin,_) in enumerate(JOINTS,1):
         staged[pin] = tk.IntVar(value=centers[pin])
@@ -281,7 +377,7 @@ def main():
         if not input_ready: return
         try: measured = stationary_centers(samples)
         except ValueError as exc:
-            status.set(str(exc)); return
+            status.set(calibration_error(exc)); return
         for pin,v in measured.items(): staged[pin].set(v)
         status.set('Pot neutrals captured · not yet saved')
     ttk.Button(panel,text='Capture pot neutrals',command=capture).grid(row=7,column=6,columnspan=3)
@@ -294,7 +390,7 @@ def main():
             measured = load_config()[0] if manual else stationary_centers(samples)
             save(measured, servos={k:v.get() for k,v in values.items()})
         except (ValueError, OSError) as exc:
-            messagebox.showerror('Cannot save calibration', str(exc)); return
+            messagebox.showerror('Cannot save calibration', calibration_error(exc)); return
         for pin,v in measured.items(): staged[pin].set(v)
         status.set('Saved servo presets · pot calibration unchanged' if manual else 'Saved · captured pot neutrals and applied servo presets')
     ttk.Label(panel, text='−/+ : 1 degree     0 : restore factory neutral').grid(row=9,columnspan=5,pady=8)

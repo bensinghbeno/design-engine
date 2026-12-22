@@ -5,7 +5,7 @@ import socket
 import struct
 import time
 
-INPUT_TIMEOUT = 1.0
+INPUT_TIMEOUT = 3.0
 # Linux SO_TIMESTAMPNS (legacy native longs on Ubuntu with Python 3.8).
 TIMESTAMPNS = getattr(socket, 'SO_TIMESTAMPNS', 35)
 TIMESPEC = struct.Struct('@ll' if TIMESTAMPNS == 35 else '=qq')
@@ -44,7 +44,7 @@ class UdpInputs:
         self.last_poll = now
         def expired():
             self.report(now, 'TIMEOUT')
-            return RuntimeError(f'No fresh Uno input for 1 second; peer={self.source}, '
+            return RuntimeError(f'No fresh Uno input for {INPUT_TIMEOUT:g} seconds; peer={self.source}, '
                                 f'last valid {now-self.received:.3f}s ago, poll gap {poll_gap:.3f}s, '
                                 f'packets since last valid: {dict(self.since_valid) or "none"}; restart bridge to re-arm')
         newest = None

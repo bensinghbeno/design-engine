@@ -5,7 +5,7 @@
 const byte inputPins[]={A0,A4,A8,A12,A1,A5}; // Uno A0..A5 in joint order
 int netAdc[6]; byte netSwitch=HIGH;
 unsigned long netTime; bool netValid=false, netFault=false;
-constexpr unsigned long inputTimeoutMs=1000;
+constexpr unsigned long inputTimeoutMs=3000;
 int mappedAdc(byte pin) {
   for (byte i=0;i<6;i++) if (pin==inputPins[i]) return netAdc[i];
   return -1;
@@ -63,7 +63,8 @@ void updateWristPitch(unsigned long now, bool enabled) {
   static unsigned long since=0;
   if (!enabled) { ready=timing=false; return; }
   analogRead(A5);
-  int raw=analogRead(A5), low=wristPotCenter-neutralBuffer, high=wristPotCenter+neutralBuffer;
+  constexpr int wristPickupBuffer=40;
+  int raw=analogRead(A5), low=wristPotCenter-wristPickupBuffer, high=wristPotCenter+wristPickupBuffer;
   if (!ready) {
     if (raw<low || raw>high) { timing=false; return; }
     if (!timing) { timing=true; since=now; }

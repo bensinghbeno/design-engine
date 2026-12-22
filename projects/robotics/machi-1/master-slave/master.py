@@ -23,7 +23,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'servo-pot-gui'))
 from uno_udp import wifi_ipv4
 
 
-ROLL_BUFFER = PICKUP_BUFFER = bridge.POT_DEADBAND  # Match Mega neutralBuffer.
+PICKUP_BUFFER = bridge.POT_DEADBAND  # Startup only, not a shoulder-roll tracking deadband.
+PREFLIGHT_BUFFERS = {'A0': bridge.POT_DEADBAND, 'A5': 40}
 ROLL_MIN_DEG, ROLL_NEUTRAL_DEG, ROLL_MAX_DEG = 50, 80, 100
 ROLL_HALF_SPAN_ADC = 276
 
@@ -31,19 +32,15 @@ ROLL_HALF_SPAN_ADC = 276
 def roll_angle(adc, center, neutral=ROLL_NEUTRAL_DEG):
     sweep_low, sweep_high = center - ROLL_HALF_SPAN_ADC, center + ROLL_HALF_SPAN_ADC
     adc = max(sweep_low, min(sweep_high, adc))
-    low, high = center - ROLL_BUFFER, center + ROLL_BUFFER
-    if adc < low:
-        return round(neutral + (low-adc)*(ROLL_MAX_DEG-neutral)/(low-sweep_low))
-    if adc > high:
-        return round(neutral - (adc-high)*(neutral-ROLL_MIN_DEG)/(sweep_high-high))
-    return neutral
+    span = ROLL_MAX_DEG-neutral if adc < center else neutral-ROLL_MIN_DEG
+    return round(neutral + (center-adc)*span/ROLL_HALF_SPAN_ADC)
 
 
 def servo_loop(port, stop, errors, centers, selected=None, neutral=ROLL_NEUTRAL_DEG):
     def waiting(pin):
         return f'waiting (hold {centers[pin]-PICKUP_BUFFER}..{centers[pin]+PICKUP_BUFFER} for 500 ms)'
     ready = False
-    knob = bridge.PotFilter(centers['A4'], extra_smooth=True)
+    knob = bridge.PotFilter(centers['A4'], extra_smooth=True, min_change=1)
     target = neutral
     next_report = 0.0
     last_elbow_state = None
@@ -188,7 +185,7 @@ def neutral_selection(mega, centers):
         for pin, value in zip((*LIMITED_PINS,'A5'), (*fields[1:6],fields[7])):
             raw = int(value)
             low, high, first_bad = ranges.get(pin, (raw, raw, None))
-            buffer = bridge.POT_DEADBAND if pin == 'A0' else PICKUP_BUFFER
+            buffer = PREFLIGHT_BUFFERS.get(pin, PICKUP_BUFFER)
             if abs(raw-centers[pin]) > buffer:
                 eligible.discard(pin)
                 if first_bad is None:
@@ -196,7 +193,7 @@ def neutral_selection(mega, centers):
             ranges[pin] = min(low, raw), max(high, raw), first_bad
         if time.monotonic()-start >= .5:
             for pin,(low,high,bad) in ranges.items():
-                margin = bridge.POT_DEADBAND if pin=='A0' else PICKUP_BUFFER
+                margin = PREFLIGHT_BUFFERS.get(pin, PICKUP_BUFFER)
                 print(f'PREFLIGHT {pin}: observed={low}..{high} allowed={centers[pin]-margin}..{centers[pin]+margin} '
                       + ('neutral' if bad is None else f'skipped: first outside={bad}'), flush=True)
             return eligible

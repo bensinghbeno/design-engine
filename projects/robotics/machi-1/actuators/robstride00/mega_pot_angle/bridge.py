@@ -42,6 +42,7 @@ def offset(raw, span, center=POT_CENTER):
 
 ACCEL_RAD_S2 = 1.0  # Default unloaded bench setting.
 ANGLE_TOL = math.radians(1)
+PROGRESS_TIMEOUT_S = 5.0
 
 
 MAX_SHAFT_ACCEL = 140
@@ -50,7 +51,8 @@ TRACK_PERIOD_S = .040  # Start-to-start target, including serial transactions.
 
 
 class PotFilter:
-    def __init__(self, center, extra_smooth=False):
+    def __init__(self, center, extra_smooth=False, min_change=4):
+        self.min_change = min_change
         self.alpha = .2 if extra_smooth else .4
         self.history = [center] * 3
         self.level = self.accepted = center
@@ -62,7 +64,7 @@ class PotFilter:
         value = round(self.level)
         if abs(median - self.level) < 1 and median in (0, 1023):
             self.accepted = median
-        elif abs(value - self.accepted) >= 4:
+        elif abs(value - self.accepted) >= self.min_change:
             self.accepted = value
         return self.accepted
 
@@ -181,8 +183,9 @@ def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secur
             now = time.monotonic()
             if not sign or sign != direction or sign*(here-anchor) >= math.radians(.25):
                 anchor, last_progress = here, now
-            elif now-last_progress > 3:
-                raise RuntimeError('No encoder progress toward target')
+            elif now-last_progress > PROGRESS_TIMEOUT_S:
+                raise RuntimeError(f'No encoder progress toward target for {now-last_progress:.2f}s: '
+                                   f'target={target:.2f}°, encoder={math.degrees(here-origin):.2f}° (relative to startup)')
             direction = sign
             target_rad = math.radians(target)
             dt = 0 if previous_time is None else (pot_received - previous_time) / 1000

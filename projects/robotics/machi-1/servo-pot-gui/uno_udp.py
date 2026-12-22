@@ -1,5 +1,8 @@
 """Relay fresh Uno serial lines to a GUI on this PC. Never opens actuator ports."""
 import argparse
+import csv
+import re
+from datetime import datetime, timezone
 import socket
 import time
 import json
@@ -8,6 +11,41 @@ from pathlib import Path
 
 HOST = '127.0.0.1'
 DEFAULT_PORT = 45715
+UNO_LINE = re.compile(b' '.join(b'A%d=([0-9]{1,4})' % i for i in range(6)) + rb' D2=[01]')
+
+
+def relay(uno, sock, dest, log):
+    writer = csv.writer(log)
+    writer.writerow(('utc','event','frame','wire_stamp_ns','read_ms','send_ms','bytes','detail'))
+    sent = empty = invalid = 0
+    last_valid = last_sent = report = time.monotonic()
+    def row(event, stamp='', read_ms='', send_ms='', size=0, detail=''):
+        writer.writerow((datetime.now(timezone.utc).isoformat(),event,sent,stamp,read_ms,send_ms,size,detail))
+    try:
+        while True:
+            start = time.monotonic()
+            line = uno.read_until(b'\n', 128)
+            now = time.monotonic(); read_ms = round(1000*(now-start), 2)
+            body = line.rstrip(b'\r\n'); match = UNO_LINE.fullmatch(body)
+            if not line:
+                empty += 1; row('serial_timeout', read_ms=read_ms)
+            elif not line.endswith(b'\n') or not match or any(int(v)>1023 for v in match.groups()):
+                invalid += 1; row('invalid_serial', read_ms=read_ms, size=len(line), detail=repr(line))
+            else:
+                last_valid = now; stamp = time.monotonic_ns()
+                packet = f'MACHI1 {stamp} '.encode() + body
+                try: sock.sendto(packet, dest)
+                except OSError as exc:
+                    row('send_error', stamp, read_ms, detail=str(exc)); raise
+                last_sent = time.monotonic(); sent += 1
+                row('sent', stamp, read_ms, round(1000*(last_sent-now),2), len(packet))
+            end = time.monotonic()
+            if end-report >= 2:
+                print(f'Uno TX: sent={sent} serial_timeouts={empty} invalid={invalid} last_valid_age={end-last_valid:.2f}s last_send_age={end-last_sent:.2f}s', flush=True)
+                report=end
+    except OSError as exc:
+        row('io_error', detail=str(exc)); raise
+    finally: row('stopped')
 
 def wifi_ipv4():
     try:
@@ -68,11 +106,11 @@ def main():
     try:
         with serial.Serial(args.uno_port, 115200, timeout=.4, exclusive=True) as uno, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             print(f'{args.uno_port} → {args.host}:{args.udp_port}', flush=True)
-            while True:
-                line = uno.read_until(b'\n', 128)
-                if line.startswith(b'A0=') and line.endswith(b'\n'):
-                    packet = f'MACHI1 {time.monotonic_ns()} '.encode() + line.rstrip(b'\r\n')
-                    sock.sendto(packet, (args.host, args.udp_port))
+            path = Path('logs') / f'uno-tx-{datetime.now(timezone.utc):%Y%m%dT%H%M%S.%fZ}.csv'
+            path.parent.mkdir(exist_ok=True)
+            with path.open('x', buffering=1, newline='') as log:
+                print(f'Sender diagnostics: {path.resolve()}', flush=True)
+                relay(uno, sock, (args.host,args.udp_port), log)
     except KeyboardInterrupt: pass
     except OSError as exc: parser.exit(1, f'{exc}\n')
 
