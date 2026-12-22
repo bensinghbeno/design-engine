@@ -71,7 +71,6 @@ def main():
     wifi = wifi_ipv4()
     if args.wifi:
         if not wifi: parser.error('No active Wi-Fi IPv4 address found')
-        if args.mega_port: parser.error('Wi-Fi mode is for telemetry only; omit --mega-port')
         args.udp_port = DEFAULT_PORT
     if args.udp_port is not None and not 1 <= args.udp_port <= 65535:
         parser.error('Invalid UDP port')
@@ -118,6 +117,30 @@ def main():
     input_ready = False
     port = None
     ready = active = False
+    udp_firmware = False
+    latest_snapshot = None
+    manual = False
+    neutral_snapshot = ('U'+''.join(f'{centers[p]:04d}' for p in PINS)+'1\n').encode()
+    def toggle_mode():
+        nonlocal manual, input_ready, latest_snapshot, last_frame, uno
+        release()
+        manual = not manual
+        input_ready = False
+        latest_snapshot = None
+        pending.clear()
+        for pin in PINS:
+            samples[pin].clear(); dials[pin].update_value()
+        if uno: uno.close()
+        if not manual:
+            try: uno = LocalReceiver(args.udp_port, wifi if args.wifi else HOST)
+            except OSError as exc: fail(str(exc)); return
+        last_frame = monotonic()
+        switch.set('D2 gripper: —')
+        badge.configure(text='MANUAL' if manual else 'WAITING',bg='#91caff' if manual else '#facc15')
+        mode_button.configure(text='Switch to Wi-Fi mode' if manual else 'Switch to manual mode')
+        status.set('Manual preview · use Apply or +/−' if manual else 'Waiting for Uno telemetry…')
+    mode_button = ttk.Button(header,text='Switch to manual mode',command=toggle_mode)
+    if args.udp_port and args.mega_port: mode_button.grid(row=2,column=1)
     def release():
         nonlocal active
         active = False
@@ -137,13 +160,27 @@ def main():
         if port: port.close()
         status.set(message)
     def exchange(command, expected):
+        if udp_firmware:
+            if not manual and (latest_snapshot is None or monotonic()-last_frame > .35):
+                raise RuntimeError('No fresh Uno input for Mega preview')
+            port.write(neutral_snapshot if manual else latest_snapshot)
+            if port.readline().strip() != b'U':
+                raise RuntimeError('Mega did not acknowledge Uno inputs')
         port.write(command + b'\n')
         if port.readline().strip() != expected:
             raise RuntimeError('No valid Mega reply. Check port and install the live-preview firmware.')
     def probe():
-        nonlocal ready, active
+        nonlocal ready, udp_firmware
+        if not port.is_open: return
+        if not manual and not input_ready:
+            root.after(150, probe); return
         try:
-            port.reset_input_buffer(); exchange(b'V', b'PREVIEW1')
+            port.reset_input_buffer()
+            try: exchange(b'V', b'PREVIEW1')
+            except RuntimeError:
+                if udp_firmware: raise
+                udp_firmware = True
+                root.after(175, probe); return
             ready = True
             status.set('Mega preview ready · Apply to move a servo')
         except (OSError, RuntimeError) as exc: fail(str(exc))
@@ -160,8 +197,12 @@ def main():
                 root.after(2500, lambda: probe() if port.is_open else None)
         except OSError as exc: fail(str(exc))
     def heartbeat():
-        nonlocal input_ready, last_frame
-        if uno and uno.is_open:
+        nonlocal input_ready, last_frame, latest_snapshot
+        if manual:
+            if ready and active:
+                try: exchange(b'H', b'H')
+                except (RuntimeError, OSError) as exc: fail(str(exc))
+        elif uno and uno.is_open:
             try:
                 pending.extend(uno.read(4096))
                 while b'\n' in pending:
@@ -174,12 +215,20 @@ def main():
                         badge.configure(text='CONNECTED',bg='#4ade80')
                         status.set('Uno inputs live')
                     input_ready = True; last_frame = monotonic()
+                    latest_snapshot = ('U'+''.join(f'{readings[p]:04d}' for p in PINS)+str(state)+'\n').encode()
                     switch.set('D2 gripper: ' + ('Pressed (LOW)' if state==0 else 'Released (HIGH)'))
                     for pin,v in readings.items():
                         samples[pin].append(v); dials[pin].update_value(v)
                 if len(pending)>512 or monotonic()-last_frame > (1 if input_ready else float('inf') if args.udp_port else 5):
-                    raise ValueError('No fresh Uno telemetry · check port and relaunch')
-                if ready and active: exchange(b'H', b'H')
+                    if not args.udp_port: raise ValueError('No fresh Uno telemetry · check port and relaunch')
+                    release(); pending.clear(); input_ready = False; latest_snapshot = None
+                    for pin in PINS:
+                        samples[pin].clear(); dials[pin].update_value()
+                    badge.configure(text='WAITING',bg='#facc15'); switch.set('D2 gripper: —')
+                    status.set('Waiting for Uno telemetry…')
+                if ready and active:
+                    if monotonic()-last_frame > .35: release()
+                    else: exchange(b'H', b'H')
             except (ValueError, OSError, RuntimeError) as exc: fail(str(exc))
         root.after(150, heartbeat)
     def adjust(key, delta):
@@ -194,7 +243,7 @@ def main():
         else:
             angle = default if delta == 0 else min(high, max(low, values[key].get() + delta))
         if key != 'RS00':
-            if not ready or not input_ready:
+            if not ready or not (manual or input_ready):
                 status.set('Live adjustment needs Uno input and --mega-port')
                 return
             cmd = f'J{key[1:]}{angle:03d}'.encode()
@@ -237,17 +286,17 @@ def main():
         status.set('Pot neutrals captured · not yet saved')
     ttk.Button(panel,text='Capture pot neutrals',command=capture).grid(row=7,column=6,columnspan=3)
     def persist():
-        if not input_ready:
+        if not manual and not input_ready:
             status.set('Not saved · connect the Uno to capture pot neutrals'); return
         if any(entries[k].get() != str(v.get()) for k,v in values.items()):
             messagebox.showwarning('Unapplied edit', 'Click Apply for each manually edited angle before saving.'); return
         try:
-            measured = stationary_centers(samples)
+            measured = load_config()[0] if manual else stationary_centers(samples)
             save(measured, servos={k:v.get() for k,v in values.items()})
         except (ValueError, OSError) as exc:
             messagebox.showerror('Cannot save calibration', str(exc)); return
         for pin,v in measured.items(): staged[pin].set(v)
-        status.set('Saved · captured pot neutrals and applied servo presets')
+        status.set('Saved servo presets · pot calibration unchanged' if manual else 'Saved · captured pot neutrals and applied servo presets')
     ttk.Label(panel, text='−/+ : 1 degree     0 : restore factory neutral').grid(row=9,columnspan=5,pady=8)
     ttk.Button(panel, text='Release servos', command=lambda: (release(), status.set('Servos released'))).grid(row=7,column=0)
     ttk.Button(panel, text='Save pots + servos', command=persist).grid(row=7,column=1,columnspan=4)

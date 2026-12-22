@@ -1,5 +1,7 @@
 """Mega / RS00 master: A0 shoulder pitch, A4 shoulder roll, A8 elbow pitch, A12 elbow yaw."""
 import argparse
+import socket
+from udp_inputs import FRAME, UdpInputs
 import subprocess
 import csv
 from contextlib import ExitStack, redirect_stdout, redirect_stderr
@@ -16,6 +18,9 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'actuators/robstride00/mega_pot_angle'))
 import bridge
 import serial
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'servo-pot-gui'))
+from uno_udp import wifi_ipv4
 
 
 ROLL_BUFFER = PICKUP_BUFFER = bridge.POT_DEADBAND  # Match Mega neutralBuffer.
@@ -200,7 +205,11 @@ def neutral_selection(mega, centers):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--pot-port', default='/dev/ttyACM0')
+    p.add_argument('--pot-port', '--mega-port', help='Mega serial device (required explicitly with UDP)')
+    p.add_argument('--udp-bind', help='Enable UDP mode on this local IPv4 address')
+    p.add_argument('--udp-peer', help='Expected Uno sender IPv4 address')
+    p.add_argument('--discover-master', action='store_true', help='Discover the Uno sender and automatically start limited neutral checks')
+    p.add_argument('--udp-port', type=int, default=45715)
     p.add_argument('--motor-port', default='/dev/ttyUSB0')
     p.add_argument('--motor-id', type=bridge.identifier, default=127)
     p.add_argument('--current', type=float, help='RS00 amps (default: 1 A, or 3 A with secured-load confirmation)')
@@ -211,6 +220,10 @@ def main():
     mode.add_argument('--confirm-secured-load-rs00', action='store_true')
     mode.add_argument('--calibrate', choices=('pots', 'positions'), help='capture neutral pots or monitor actuator positions')
     a = p.parse_args()
+    if a.udp_bind or a.udp_peer or a.discover_master:
+        if not (a.udp_bind and (bool(a.udp_peer) != a.discover_master) and a.pot_port and a.limited and not a.calibrate and 0<a.udp_port<65536):
+            p.error('UDP requires --udp-bind, either --udp-peer or --discover-master, --mega-port and --limited, without --calibrate')
+    a.pot_port = a.pot_port or '/dev/ttyACM0'
     if not (a.limited or a.confirm_secured_load_rs00 or a.calibrate) or (a.limited and a.calibrate):
         p.error('Choose --limited, --confirm-secured-load-rs00, or --calibrate')
     if a.calibrate:
@@ -233,13 +246,34 @@ def main():
         p.error('Use separate ports and a motor ID different from host 253')
     stop, errors = threading.Event(), []
     flags = ' '.join(f'-DNEUTRAL_{pin}={deg}' for pin, deg in servos.items() if pin != 'RS00')
+    if a.udp_bind: flags += ' -DUDP_INPUT'
     print('Flashing and verifying configured Mega firmware before bridge startup…', flush=True)
     subprocess.run(['arduino-cli', 'compile', '--fqbn', 'arduino:avr:mega', '--build-property',
                     'compiler.cpp.extra_flags=' + flags, '--upload', '--verify', '--port', a.pot_port,
                     str(CONFIG.parent)], check=True)
-    with serial.Serial(a.pot_port, 115200, timeout=.15, write_timeout=.1, exclusive=True) as mega:
+    with ExitStack() as session:
+        mega = session.enter_context(serial.Serial(a.pot_port, 115200, timeout=.15, write_timeout=.1, exclusive=True))
         time.sleep(2)
         mega.reset_input_buffer()
+        if a.udp_bind:
+            sock = session.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+            sock.bind((a.udp_bind, a.udp_port)); sock.setblocking(False)
+            address = wifi_ipv4() if a.udp_bind == '0.0.0.0' else a.udp_bind
+            endpoint = f'{address}:{a.udp_port}' if address else f'all interfaces, UDP {a.udp_port} (Wi-Fi IPv4 unavailable)'
+            if a.discover_master:
+                print(f'Mega flashed. Listening on {endpoint}; eligible actuators will arm automatically after neutral checks.', flush=True)
+                sock.setblocking(True)
+                while True:
+                    packet, source = sock.recvfrom(257)
+                    match = FRAME.fullmatch(packet)
+                    if match and all(int(v)<=1023 for v in match.groups()[1:7]): break
+                print(f'Uno sender connected: {source[0]}. Starting neutral checks.', flush=True)
+                sock.setblocking(False)
+                a.udp_peer = source[0]
+            mega = UdpInputs(sock, a.udp_peer, mega)
+            if a.discover_master: mega.source = source
+            print(f'Waiting for Uno {a.udp_peer} on {endpoint} · release gripper switch', flush=True)
+            while not mega.refresh(): time.sleep(.02)
         for prefix, pin in [('K','A1'), ('W','A5')]:
             config = f'{prefix}{centers[pin]:04d}'.encode()
             mega.write(config + b'\n')

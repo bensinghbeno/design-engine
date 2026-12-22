@@ -1,6 +1,19 @@
 #include <Servo.h>
 #include <ctype.h>
 
+#ifdef UDP_INPUT
+const byte inputPins[]={A0,A4,A8,A12,A1,A5}; // Uno A0..A5 in joint order
+int netAdc[6]; byte netSwitch=HIGH;
+unsigned long netTime; bool netValid=false, netFault=false;
+constexpr unsigned long inputTimeoutMs=1000;
+int mappedAdc(byte pin) {
+  for (byte i=0;i<6;i++) if (pin==inputPins[i]) return netAdc[i];
+  return -1;
+}
+#define analogRead(pin) mappedAdc(pin)
+#define digitalRead(pin) netSwitch
+#endif
+
 // Shoulder pitch (A0) uses the host-controlled RobStride, not a PWM servo.
 Servo shoulderRoll; // D35
 Servo elbowPitch;   // D39
@@ -73,7 +86,7 @@ const int rollParkUs = servoPulse(shoulderRollCenter);
 float positionUs = rollParkUs, stepUs = 0;
 int targetUs = rollParkUs;
 unsigned long lastCommand, lastTick;
-char line[16];
+char line[32];
 byte used;
 bool discard;
 bool commanded;
@@ -208,6 +221,23 @@ void releasePreview() {
 }
 
 void request() {
+#ifdef UDP_INPUT
+  if (netFault) return;
+  if (calibrated && millis()-netTime>=inputTimeoutMs) { netFault=true; return; }
+  if (used==26 && line[0]=='U') {
+    int values[6]={};
+    for (byte i=0;i<24;i++) {
+      char c=line[i+1]; if (!isdigit(c)) return;
+      values[i/4]=values[i/4]*10+c-'0';
+    }
+    for (int v:values) if (v>1023) return;
+    if (line[25]!='0' && line[25]!='1') return;
+    memcpy(netAdc,values,sizeof(values)); netSwitch=line[25]-'0';
+    netTime=millis(); netValid=true; Serial.println('U'); return;
+  }
+  if (!netValid || millis()-netTime>=inputTimeoutMs) return;
+  if (line[0]=='C' && (used<10 || netSwitch==LOW)) return;
+#endif
   if (!calibrated && used==1 && line[0]=='P' && !previewServo) {
     attachSelected(31); groupPreview=true; previewServo=&shoulderRoll;
     previewTime=millis(); Serial.println('P'); return;
@@ -328,6 +358,10 @@ void loop() {
     else discard=true;
   }
   unsigned long now=millis();
+#ifdef UDP_INPUT
+  if (calibrated && now-netTime>=inputTimeoutMs) netFault=true;
+  if (netFault) return; // Hold last PWM outputs until reset; never resume automatically.
+#endif
   if (previewServo && now-previewTime>750) releasePreview();
   if (now-lastTick<20) return;
   lastTick=now;
@@ -335,6 +369,9 @@ void loop() {
   if (rightGripper.attached()) rightGripper.write(rightGripperTarget());
   if (!calibrated) return;
   if (limited && now-lastCommand>200) {
+#ifdef UDP_INPUT
+    netFault=true; return; // Hold PWM; require reset rather than detaching a loaded arm.
+#else
     if (shoulderRoll.attached()) shoulderRoll.detach();
     if (elbowPitch.attached()) elbowPitch.detach();
     if (elbowYaw.attached()) elbowYaw.detach();
@@ -343,6 +380,7 @@ void loop() {
     if (gripper.attached()) gripper.detach();
     if (rightGripper.attached()) rightGripper.detach();
     servoMask=0; // Latched off until board reset.
+  #endif
   }
   if (!limited || (servoMask&16)) updateWristPitch(now, commanded && now-lastCommand<=200);
   if (servoMask&2) updateElbow(now, commanded && now-lastCommand<=200);
