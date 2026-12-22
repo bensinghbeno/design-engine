@@ -1,6 +1,7 @@
 """Uno input calibration with optional, explicitly connected Mega servo preview."""
 import serial
 import argparse
+from uno_udp import LocalReceiver
 from time import monotonic
 from collections import deque
 import sys
@@ -61,10 +62,14 @@ class Gauge(tk.Canvas):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--uno-port', default='/dev/ttyACM0')
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument('--uno-port', default='/dev/ttyACM0')
+    inputs.add_argument('--udp-port', type=int, help='Receive Uno snapshots on localhost instead of opening USB')
     parser.add_argument('--mega-port', help='Optional Mega running preview firmware (no upload)')
     args = parser.parse_args()
-    if args.mega_port and Path(args.mega_port).resolve() == Path(args.uno_port).resolve():
+    if args.udp_port is not None and not 1 <= args.udp_port <= 65535:
+        parser.error('Invalid UDP port')
+    if not args.udp_port and args.mega_port and Path(args.mega_port).resolve() == Path(args.uno_port).resolve():
         parser.error('Uno and Mega must use different ports')
     root = tk.Tk()
     root.title('Pot and actuator neutral calibration')
@@ -132,7 +137,10 @@ def main():
     def connect():
         nonlocal port, uno, last_frame
         try:
-            uno = serial.Serial(args.uno_port, 115200, timeout=0, exclusive=True)
+            if args.udp_port:
+                uno = LocalReceiver(args.udp_port)
+            else:
+                uno = serial.Serial(args.uno_port, 115200, timeout=0, exclusive=True)
             last_frame = monotonic()
             if args.mega_port:
                 port = serial.Serial(args.mega_port, 115200, timeout=.25, write_timeout=.2, exclusive=True)
@@ -154,7 +162,7 @@ def main():
                     switch.set('D2 gripper: ' + ('Pressed (LOW)' if state==0 else 'Released (HIGH)'))
                     for pin,v in readings.items():
                         samples[pin].append(v); dials[pin].update_value(v)
-                if len(pending)>512 or monotonic()-last_frame > (1 if input_ready else 5):
+                if len(pending)>512 or monotonic()-last_frame > (1 if input_ready else float('inf') if args.udp_port else 5):
                     raise ValueError('No fresh Uno telemetry · check port and relaunch')
                 if ready and active: exchange(b'H', b'H')
             except (ValueError, OSError, RuntimeError) as exc: fail(str(exc))
