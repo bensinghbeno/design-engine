@@ -1,6 +1,49 @@
 #include <Servo.h>
 #include <ctype.h>
 
+// Override each predicate with one compiler argument, e.g.
+// '-DBLOCK_D35(x)=((x>=60&&x<=65)||(x>=90&&x<=92))'. Units: target degrees.
+#ifndef BLOCK_D35
+#define BLOCK_D35(x) false
+#endif
+#ifndef BLOCK_D36
+#define BLOCK_D36(x) false
+#endif
+#ifndef BLOCK_D38
+#define BLOCK_D38(x) false
+#endif
+#ifndef BLOCK_D39
+#define BLOCK_D39(x) false
+#endif
+#ifndef BLOCK_D40
+#define BLOCK_D40(x) false
+#endif
+#ifndef BLOCK_D41
+#define BLOCK_D41(x) false
+#endif
+#ifndef BLOCK_D43
+#define BLOCK_D43(x) false
+#endif
+bool blocked(int pin,int x) {
+  switch(pin) {
+    case 35: return BLOCK_D35(x); case 36: return BLOCK_D36(x);
+    case 38: return BLOCK_D38(x); case 39: return BLOCK_D39(x);
+    case 40: return BLOCK_D40(x); case 41: return BLOCK_D41(x);
+    case 43: return BLOCK_D43(x); default: return true;
+  }
+}
+void suppress(Servo &s,byte pin) {
+  if (s.attached()) { s.detach(); digitalWrite(pin,LOW); }
+}
+void outputPWM(Servo &s,byte pin,int target,int pulse) {
+  if (blocked(pin,target)) return; // Hold the last pulse, or stay detached if not armed.
+  if (!s.attached()) {
+    s.writeMicroseconds(pulse);
+    if (pin==36 || pin==39) s.attach(pin,500,2500); else s.attach(pin);
+  }
+  s.writeMicroseconds(pulse);
+}
+
 #ifdef UDP_INPUT
 const byte inputPins[]={A0,A4,A8,A12,A1,A5}; // Uno A0..A5 in joint order
 int netAdc[6]; byte netSwitch=HIGH;
@@ -74,9 +117,8 @@ void updateWristPitch(unsigned long now, bool enabled) {
   raw=constrain(raw,wristAdcMin,wristAdcMax);
   int target=raw<=wristPotCenter ? map(raw,wristAdcMin,wristPotCenter,0,90)
                                 : map(raw,wristPotCenter,wristAdcMax,90,180);
-  if (angle==target) return;
-  angle+=(angle<target ? 1 : -1);
-  wristPitch.write(angle);
+  angle+=constrain(target-angle,-1,1);
+  outputPWM(wristPitch,wristPitchPin,target,servoPulse(angle));
 }
 
 int pitchPulse(int deg) { return 500 + (deg * 2000L + 135) / 270; }
@@ -86,6 +128,8 @@ int servoPulse(int deg) { return map(deg, 0, 180, MIN_PULSE_WIDTH, MAX_PULSE_WID
 const int rollParkUs = servoPulse(shoulderRollCenter);
 float positionUs = rollParkUs, stepUs = 0;
 int targetUs = rollParkUs;
+int shoulderTarget=shoulderRollCenter;
+bool leftSelected=false,rightSelected=false;
 unsigned long lastCommand, lastTick;
 char line[32];
 byte used;
@@ -99,14 +143,16 @@ bool calibrated=false;
 byte servoMask=0;
 bool limited=false;
 void attachSelected(byte mask) {
-  gripper.write(gripperTarget()); gripper.attach(gripperPin);
-  rightGripper.write(rightGripperTarget()); rightGripper.attach(rightGripperPin);
+  leftSelected=rightSelected=true;
+  int left=gripperTarget(), right=rightGripperTarget();
+  outputPWM(gripper,gripperPin,left,servoPulse(left));
+  outputPWM(rightGripper,rightGripperPin,right,servoPulse(right));
   servoMask=mask;
-  if (mask&1) { shoulderRoll.writeMicroseconds(targetUs); shoulderRoll.attach(35); }
-  if (mask&2) { elbowPitch.writeMicroseconds(pitchPulse(elbowPitchCenter)); elbowPitch.attach(39,500,2500); }
-  if (mask&4) { elbowYaw.write(elbowYawCenter); elbowYaw.attach(41); }
-  if (mask&8) { elbowRoll.writeMicroseconds(pitchPulse(elbowRollNeutral)); elbowRoll.attach(36,500,2500); }
-  if (!limited || (mask&16)) { wristPitch.write(wristStartDegrees); wristPitch.attach(wristPitchPin); wristPitch.write(wristStartDegrees); }
+  if (mask&1) outputPWM(shoulderRoll,35,shoulderTarget,targetUs);
+  if (mask&2) outputPWM(elbowPitch,39,elbowPitchCenter,pitchPulse(elbowPitchCenter));
+  if (mask&4) outputPWM(elbowYaw,41,elbowYawCenter,servoPulse(elbowYawCenter));
+  if (mask&8) outputPWM(elbowRoll,36,elbowRollNeutral,pitchPulse(elbowRollNeutral));
+  if (!limited || (mask&16)) outputPWM(wristPitch,wristPitchPin,wristStartDegrees,servoPulse(wristStartDegrees));
 }
 bool elbowReady=false;
 
@@ -141,7 +187,7 @@ void updateElbowRoll(unsigned long now, bool enabled) {
   }
   angle+=constrain(target-angle,-1,1);
   rollPicked=ready; rollTarget=target; rollCommand=angle;
-  elbowRoll.writeMicroseconds(pitchPulse(angle));
+  outputPWM(elbowRoll,36,target,pitchPulse(angle));
 }
 
 void updateYaw(unsigned long now, bool enabled) {
@@ -162,7 +208,7 @@ void updateYaw(unsigned long now, bool enabled) {
   yawDegrees=raw<low ? map(raw,yawSweepMin,low,elbowYawMax,elbowYawCenter)
            : raw>high ? map(raw,high,yawSweepMax,elbowYawCenter,elbowYawMin) : elbowYawCenter;
   commandedDeg+=constrain(yawDegrees-commandedDeg,-1,1); // At most one degree per tick.
-  elbowYaw.write(commandedDeg);
+  outputPWM(elbowYaw,41,yawDegrees,servoPulse(commandedDeg));
 }
 
 void updateElbow(unsigned long now, bool enabled) {
@@ -206,7 +252,7 @@ void updateElbow(unsigned long now, bool enabled) {
   float desired=copysignf(fabsf(error)/n+deltaStep*(n-1)/2,error);
   velocity+=constrain(desired-velocity,-deltaStep,deltaStep);
   pos=constrain(pos+velocity,pitchPulse(elbowPitchMin),pitchPulse(elbowPitchMax));
-  elbowPitch.writeMicroseconds(lroundf(pos));
+  outputPWM(elbowPitch,39,elbowDegrees,lroundf(pos));
 }
 
 bool previewActive=false;
@@ -214,7 +260,9 @@ unsigned long previewTime;
 void releasePreview() {
   if (!previewActive) return;
   Servo *axes[]={&shoulderRoll,&elbowPitch,&elbowYaw,&elbowRoll,&wristPitch,&gripper,&rightGripper};
-  for (Servo *axis:axes) if (axis->attached()) axis->detach();
+  const byte pins[]={35,39,41,36,43,38,40};
+  for (byte i=0;i<sizeof(pins);++i) suppress(*axes[i],pins[i]);
+  leftSelected=rightSelected=false;
   previewActive=false;
 }
 
@@ -237,6 +285,9 @@ void request() {
   if (line[0]=='C' && (used<10 || netSwitch==LOW)) return;
 #endif
   if (!calibrated && used==1 && line[0]=='P' && !previewActive) {
+    if (blocked(35,shoulderRollCenter)||blocked(39,elbowPitchCenter)||blocked(41,elbowYawCenter)||
+      blocked(36,elbowRollNeutral)||blocked(43,wristStartDegrees)||blocked(38,gripperTarget())||
+      blocked(40,rightGripperTarget())) return;
     attachSelected(31); previewActive=true;
     previewTime=millis(); Serial.println('P'); return;
   }
@@ -252,24 +303,20 @@ void request() {
     if (pin==41 && deg>=elbowYawMin && deg<=elbowYawMax) s=&elbowYaw;
     if (pin==39 && deg>=elbowPitchMin && deg<=elbowPitchMax) s=&elbowPitch;
     if (pin==36 && deg>=10 && deg<=260) s=&elbowRoll;
-    if (pin==wristPitchPin && deg<=180) {
-      wristPitch.write(deg); // Preload the requested angle before enabling PWM.
-      if (!wristPitch.attached()) wristPitch.attach(wristPitchPin);
-      wristPitch.write(deg);
-      previewActive=true; previewTime=millis(); Serial.write(line,used); Serial.println(); return;
-    }
+    if (pin==wristPitchPin && deg<=180) s=&wristPitch;
     if (pin==gripperPin && deg>=115 && deg<=180) s=&gripper;
     if (pin==rightGripperPin && deg<=65) s=&rightGripper;
     if (!s) return;
+    int effective=deg;
+    if ((s==&gripper || s==&rightGripper) && digitalRead(gripperSwitchPin)==LOW)
+      effective=s==&gripper ? 115 : 65;
+    if (blocked(pin,deg)||blocked(pin,effective)) return;
     if (pin==39 || pin==36) { lo=500; hi=2500; scale=270; }
-    if (s==&gripper) { gripperNeutral=deg; deg=gripperTarget(); }
-    if (s==&rightGripper) { rightGripperNeutral=deg; deg=rightGripperTarget(); }
-    int pulse=map(deg,0,scale,lo,hi);
-    if (!s->attached()) {
-      s->writeMicroseconds(pulse); s->attach(pin,lo,hi);
-    }
+    if (s==&gripper) { gripperNeutral=deg; leftSelected=true; }
+    if (s==&rightGripper) { rightGripperNeutral=deg; rightSelected=true; }
+    outputPWM(*s,pin,effective,map(effective,0,scale,lo,hi));
     previewActive=true; // Keep earlier joints holding when another joint is adjusted.
-    s->writeMicroseconds(pulse); previewTime=millis(); Serial.write(line,used); Serial.println(); return;
+    previewTime=millis(); Serial.write(line,used); Serial.println(); return;
   }
   if (previewActive && line[0]!='S' && line[0]!='G') return; // Allow read-only dashboard telemetry.
   if ((line[0]=='K' || line[0]=='W') && used==5 && !calibrated) {
@@ -335,7 +382,7 @@ void request() {
       deg=10*deg+line[i]-'0';
     }
     if (deg<shoulderRollMin || deg>shoulderRollMax) return;
-    targetUs=servoPulse(deg); lastCommand=millis();
+    shoulderTarget=deg; targetUs=servoPulse(deg); lastCommand=millis();
     commanded=true;
     analogRead(A4);
     Serial.print(F("A4 ")); Serial.write(line+1,8); Serial.print(' '); Serial.print(analogRead(A4));
@@ -369,8 +416,8 @@ void loop() {
   if (previewActive && now-previewTime>750) releasePreview();
   if (now-lastTick<20) return;
   lastTick=now;
-  if (gripper.attached()) gripper.write(gripperTarget());
-  if (rightGripper.attached()) rightGripper.write(rightGripperTarget());
+  if (leftSelected) { int d=gripperTarget(); outputPWM(gripper,38,d,servoPulse(d)); }
+  if (rightSelected) { int d=rightGripperTarget(); outputPWM(rightGripper,40,d,servoPulse(d)); }
   if (!calibrated) return;
   if (limited && now-lastCommand>200) {
 #ifdef UDP_INPUT
@@ -384,6 +431,7 @@ void loop() {
     if (gripper.attached()) gripper.detach();
     if (rightGripper.attached()) rightGripper.detach();
     servoMask=0; // Latched off until board reset.
+    leftSelected=rightSelected=false;
   #endif
   }
   if (!limited || (servoMask&16)) updateWristPitch(now, commanded && now-lastCommand<=200);
@@ -392,11 +440,11 @@ void loop() {
   if (servoMask&8) updateElbowRoll(now, commanded && now-lastCommand<=200);
   if (!(servoMask&1)) return;
   // Park on host shutdown or link loss while servo power remains available.
-  if (!commanded || now-lastCommand>200) { commanded=false; targetUs=rollParkUs; }
+  if (!commanded || now-lastCommand>200) { commanded=false; shoulderTarget=shoulderRollCenter; targetUs=rollParkUs; }
   float error=targetUs-positionUs;
   float n=fmaxf(1,ceilf((sqrtf(1+8*fabsf(error)/deltaStep)-1)/2));
   float desired=copysignf(fabsf(error)/n+deltaStep*(n-1)/2,error);
   stepUs+=constrain(desired-stepUs,-deltaStep,deltaStep);
   positionUs=constrain(positionUs+stepUs,servoPulse(shoulderRollMin),servoPulse(shoulderRollMax));
-  shoulderRoll.writeMicroseconds(lroundf(positionUs));
+  outputPWM(shoulderRoll,35,shoulderTarget,lroundf(positionUs));
 }

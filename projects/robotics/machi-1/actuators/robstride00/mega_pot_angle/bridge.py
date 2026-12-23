@@ -13,6 +13,8 @@ import serial
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from control import Link, identifier
 from set_angle import position
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'master-slave'))
+from pot_centers import blocked, load_bands
 
 
 def sample(port):
@@ -131,7 +133,7 @@ class PotNotNeutral(RuntimeError):
     """The final neutral check rejected the motor before enable."""
 
 
-def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secured=False, reverse=False, center=POT_CENTER, neutral_trim=0, extra_smooth=False):
+def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secured=False, reverse=False, center=POT_CENTER, neutral_trim=0, extra_smooth=False, bands=None):
     check_current(current, secured)
     accel = acceleration_limit(angular=accel)
     # Fault threshold, not a command clamp: bound any plausible speed for
@@ -139,7 +141,13 @@ def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secur
     speed_trip = max(.6, 1.2 * tracking_velocity(math.radians(2 * span + 3), accel))
     try:
         link.stop()
+        if bands is None:
+            bands = load_bands()
         origin = position(link)
+        origin_deg = math.degrees(origin)
+        accepted = neutral_trim
+        if blocked('RS00', origin_deg + accepted, bands):
+            raise RuntimeError('RS00 startup target is in a blocked band; motor not enabled')
         if not 24 <= link.read(0x701C) <= 60:
             raise RuntimeError('Bus voltage outside RS00 range')
         for reg, value, fmt in [(0x7005, 2, 'B'), (0x700A, 0., 'f'), (0x7018, current, 'f'),
@@ -178,6 +186,9 @@ def follow(pot, link, span, *, trace=None, accel=ACCEL_RAD_S2, current=.5, secur
             target = offset(knob.update(raw), -span if reverse else span, center)
             if neutral_trim:
                 target += neutral_trim * (1 - abs(target) / span)
+            if not blocked('RS00', origin_deg + target, bands):
+                accepted = target
+            target = accepted
             error = origin + math.radians(target) - here
             sign = 0 if abs(error) <= ANGLE_TOL else (1 if error > 0 else -1)
             now = time.monotonic()

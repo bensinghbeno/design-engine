@@ -10,6 +10,7 @@ import struct
 import json
 import subprocess
 import shlex
+from concurrent.futures import ThreadPoolExecutor
 from time import sleep
 from uno_udp import LocalReceiver, wifi_ipv4, HOST, DEFAULT_PORT
 from time import monotonic
@@ -21,6 +22,9 @@ from tkinter import ttk, messagebox
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'master-slave'))
 from pot_centers import AXES, load_config, save, stationary_centers, validate, validate_servos
+from pot_centers import blocked, load_bands, validate_bands
+from pot_centers import load_gui_config, save_gui
+from rs00_preview import Preview, read_idle_encoder
 import math
 
 # Calibration keys are legacy Mega pins; Uno telemetry is in joint order.
@@ -102,9 +106,9 @@ def claim_gui():
 
 def slave_config(host, data=None):
     # Use the slave's own validator and atomic save; never pass data as shell code.
-    script = ('import json,sys; from pot_centers import load_config,save; '
-              + ('print(json.dumps(load_config()))' if data is None else
-                 'pots,servos=json.load(sys.stdin); save(pots,servos=servos)'))
+    script = ('import json,sys; from pot_centers import load_gui_config as load_config,load_bands,save_gui as save; '
+                  + ('print(json.dumps([*load_config(),load_bands()]))' if data is None else
+                      'pots,servos,bands=json.load(sys.stdin); save(pots,servos=servos,bands=bands)'))
     command = ('cd ~/dev/design-engine/projects/robotics/machi-1/master-slave && python3 -c '
                + shlex.quote(script))
     try:
@@ -115,8 +119,8 @@ def slave_config(host, data=None):
         raise OSError('SSH timed out; reopen the GUI to check the slave calibration.') from exc
     if result.returncode: raise OSError(result.stderr.strip() or 'Slave SSH request failed')
     if data is None:
-        pots, servos = json.loads(result.stdout)
-        return validate(pots), validate_servos(servos)
+        pots, servos, bands = json.loads(result.stdout)
+        return validate(pots), validate_servos(servos), validate_bands(bands)
 
 
 def mega_candidates():
@@ -164,6 +168,9 @@ def main():
     if not args.udp_port and args.mega_port and Path(args.mega_port).resolve() == Path(args.uno_port).resolve():
         parser.error('Uno and Mega must use different ports')
     signal.signal(signal.SIGTSTP, signal.SIG_IGN)  # Keep Tk responsive to relaunch after Ctrl+Z.
+    def terminate(*_):
+        raise SystemExit(1)  # unwind mainloop through its release/finally
+    for sig in (signal.SIGHUP, signal.SIGTERM): signal.signal(sig, terminate)
     with claim_gui() as control:
         if args.wifi or args.mega_port:
             try: flash_preview(args)
@@ -184,8 +191,10 @@ def run_gui(args, wifi, control):
         root.after(100, check_relaunch)
     root.after(100, check_relaunch)
     root.title('Pot and actuator neutral calibration')
+    def read_config():
+        return slave_config(args.slave) if args.slave else (*load_gui_config(), load_bands())
     try:
-        centers, saved = slave_config(args.slave) if args.slave else load_config()
+        centers, saved, saved_bands = read_config()
     except (ValueError, OSError) as exc:
         messagebox.showerror('Cannot load calibration', calibration_error(exc)); root.destroy(); return
     root.configure(bg='#101e2d')
@@ -216,6 +225,7 @@ def run_gui(args, wifi, control):
         dials[pin] = Gauge(card, centers[pin])
     values = {}
     entries = {}
+    band_entries = {}
     status = tk.StringVar(value='Waiting for Uno telemetry…')
     status.trace_add('write', lambda *_: print(status.get(), flush=True))
     uno = None
@@ -224,6 +234,11 @@ def run_gui(args, wifi, control):
     input_ready = False
     port = None
     ready = active = False
+    preview = job = None
+    acknowledged = None
+    current = tk.StringVar(value='—')
+    failed = False
+    pool = ThreadPoolExecutor(max_workers=1)
     mega_status = tk.StringVar(value='Mega: not connected')
     ttk.Label(header,textvariable=mega_status).grid(row=2,column=2,sticky='e')
     udp_firmware = False
@@ -232,6 +247,7 @@ def run_gui(args, wifi, control):
     neutral_snapshot = ('U'+''.join(f'{centers[p]:04d}' for p in PINS)+'1\n').encode()
     def toggle_mode():
         nonlocal manual, input_ready, latest_snapshot, last_frame, uno, port
+        if failed: return
         if not manual and port is None and not args.slave:
             candidates = mega_candidates()
             if len(candidates) != 1:
@@ -240,7 +256,7 @@ def run_gui(args, wifi, control):
             except OSError as exc:
                 messagebox.showerror('Cannot open Mega', str(exc)); return
             root.after(2500, probe)
-        release()
+        if not release(): return
         manual = not manual
         input_ready = False
         latest_snapshot = None
@@ -259,13 +275,27 @@ def run_gui(args, wifi, control):
         ttk.Label(header,text='Mirror only: stop the motion slave before calibration.').grid(row=3,columnspan=3)
     if args.slave: mega_status.set(f'Calibration: {args.slave} · presets only')
     def release():
-        nonlocal active
+        nonlocal active, preview, job, failed, acknowledged
         active = False
+        acknowledged = None
+        current.set('—')
+        if job is not None: job.cancel()
+        job = None
         if port and port.is_open:
             try: port.write(b'X\n')
             except OSError: pass
+        if preview is not None:
+            try: preview.release(close=True)
+            except Exception as exc:
+                failed = True
+                status.set(f'RS00: {exc} · relaunch required')
+                return False
+            finally: preview = None
+        return not failed
     def fail(message):
-        nonlocal ready, input_ready
+        nonlocal ready, input_ready, failed
+        print(f'Preview fault: {message}', flush=True)
+        failed = True
         input_ready = False
         badge.configure(text='WAITING',bg='#facc15')
         ready = False
@@ -275,6 +305,8 @@ def run_gui(args, wifi, control):
         switch.set('D2 gripper: —')
         if uno: uno.close()
         release()
+        if status.get().startswith('RS00:'):
+            message += ' · ' + status.get()
         if port: port.close()
         status.set(message)
     def exchange(command, expected):
@@ -321,6 +353,13 @@ def run_gui(args, wifi, control):
         except OSError as exc: fail(str(exc))
     def heartbeat():
         nonlocal input_ready, last_frame, latest_snapshot
+        if failed: return
+        if preview is not None:
+            try:
+                sample = preview.heartbeat()
+                if sample is not None: current.set(f'{round(sample)}')
+            except RuntimeError as exc:
+                fail(str(exc)); return
         if manual:
             if ready and active:
                 try: exchange(b'H', b'H')
@@ -332,17 +371,20 @@ def run_gui(args, wifi, control):
                     line, _, tail = pending.partition(b'\n'); pending[:] = tail
                     try: readings, state = parse_uno(bytes(line))
                     except ValueError:
-                        if input_ready: raise
+                        if input_ready and not manual: raise
                         continue  # Port may open mid-frame.
                     if not input_ready:
                         badge.configure(text='MANUAL' if manual else 'CONNECTED',bg='#4ade80')
-                        status.set('Uno inputs live')
+                        if not manual: status.set('Uno inputs live')
                     input_ready = True; last_frame = monotonic()
                     if not manual: latest_snapshot = ('U'+''.join(f'{readings[p]:04d}' for p in PINS)+str(state)+'\n').encode()
                     switch.set('D2 gripper: ' + ('Pressed (LOW)' if state==0 else 'Released (HIGH)'))
                     for pin,v in readings.items():
                         samples[pin].append(v); dials[pin].update_value(v)
-                if len(pending)>512 or monotonic()-last_frame > (1 if input_ready else float('inf') if args.udp_port else 5):
+                if manual and len(pending)>512: pending.clear()
+                if not manual and preview is not None and monotonic()-last_frame > .35:
+                    fail('RS00 released: stale Uno input'); return
+                if not manual and (len(pending)>512 or monotonic()-last_frame > (1 if input_ready else float('inf') if args.udp_port else 5)):
                     if not args.udp_port: raise ValueError('No fresh Uno telemetry · check port and relaunch')
                     release(); pending.clear(); input_ready = False; latest_snapshot = None
                     for pin in PINS:
@@ -354,8 +396,27 @@ def run_gui(args, wifi, control):
                     else: exchange(b'H', b'H')
             except (ValueError, OSError, RuntimeError) as exc: fail(str(exc))
         root.after(150, heartbeat)
-    def adjust(key, delta):
+    def read_current(delta=None):
+        nonlocal job
+        if args.slave or failed or job is not None or preview is not None: return
+        before = entries['RS00'].get()
+        future = job = pool.submit(read_idle_encoder)
+        def poll_read():
+            nonlocal job
+            if future is not job: return  # Released or replaced while reading.
+            if not future.done(): root.after(20, poll_read); return
+            job = None
+            try: sample = future.result()
+            except Exception as exc:
+                current.set('—'); status.set(f'Encoder read failed: {exc}'); return
+            current.set(str(round(sample)))
+            if delta is not None and before == entries['RS00'].get():
+                adjust('RS00', delta, sample)
+        root.after(20, poll_read)
+
+    def adjust(key, delta, sample=None):
         nonlocal active
+        if failed or job is not None: return
         _, default, low, high = AXES[key]
         if delta is None:
             try:
@@ -363,9 +424,29 @@ def run_gui(args, wifi, control):
                 if not low <= angle <= high: raise ValueError
             except ValueError:
                 status.set(f'{key}: enter a whole number from {low} to {high}°'); return
+        elif key == 'RS00' and delta and not args.slave:
+            if sample is None and acknowledged is None:
+                read_current(delta); return
+            base = acknowledged if sample is None else sample
+            angle = round(base) + delta
+            if not low <= base <= high or not low <= angle <= high:
+                status.set(f'RS00: jog outside {low}…{high}°; nothing applied'); return
         else:
             angle = default if delta == 0 else min(high, max(low, values[key].get() + delta))
-        if key != 'RS00' and not args.slave:
+        try:
+            bands = validate_bands({**saved_bands, key: band_entries[key].get()})
+            check_target(key, angle, bands)
+        except ValueError as exc:
+            status.set(f'Nothing applied · {exc}'); return
+        if key == 'RS00' and not args.slave:
+            def accepted():
+                values[key].set(angle)
+                if entries[key].get() == before: entries[key].set(str(angle))
+                status.set(f'RS00: {angle}° command acknowledged · unsaved')
+            before = entries[key].get()
+            request_rs(angle, accepted)
+            return
+        if not args.slave:
             if not ready or not (manual or input_ready):
                 status.set('Live adjustment needs Uno input and --mega-port')
                 return
@@ -376,6 +457,34 @@ def run_gui(args, wifi, control):
         values[key].set(angle)
         entries[key].set(str(angle))
         status.set(f'{key}: {angle}° · ' + ('preset only · unsaved' if args.slave or key=='RS00' else 'live · unsaved'))
+    def check_target(key, angle, bands):
+        if blocked(key, angle, bands):
+            raise ValueError(f'{key}: {angle}° is in a blocked range')
+
+    def request_rs(angle, accepted):
+        nonlocal preview, job
+        if args.slave or failed or job is not None: return
+        if not manual and (not input_ready or monotonic()-last_frame > .35):
+            status.set('RS00 needs fresh Uno input or manual mode'); return
+        try:
+            if preview is None: preview = Preview()
+        except ValueError as exc:
+            status.set(str(exc)); return
+        future = job = pool.submit(preview.set_target, angle, band_entries['RS00'].get())
+        status.set(f'RS00: awaiting command acknowledgement for {angle}°')
+        def poll():
+            nonlocal job, acknowledged
+            if future is not job: return
+            if not future.done(): root.after(20, poll); return
+            job = None
+            if not manual and monotonic()-last_frame > .35:
+                fail('RS00 interrupted: stale Uno input'); return
+            try: future.result(); preview.heartbeat()
+            except Exception as exc: fail(f'RS00 not saved: {exc}'); return
+            acknowledged = angle
+            accepted()
+        root.after(20, poll)
+
     for row, (key, (name, default, low, high)) in enumerate(AXES.items(), 1):
         if key in ('D38', 'D40'):
             card = tk.Frame(panel,bg='#16283a',padx=5,pady=3)
@@ -383,13 +492,22 @@ def run_gui(args, wifi, control):
             tk.Label(card,text=f'{name} · D2 switch',bg='#16283a',fg='white').pack()
         else:
             card = cards[JOINTS[row-1][0]]
-        controls = tk.Frame(card,bg='#16283a'); controls.pack(side='bottom',pady=3)
-        tk.Label(card,text=f'{key}   ·   {low}…{high}°' + ('   ·   preset only' if key=='RS00' else ''),bg='#16283a',fg='#c3d4de').pack(side='bottom')
+        controls = tk.Frame(card,bg='#16283a'); controls.pack(side='top' if key=='RS00' else 'bottom',pady=3)
+        tk.Label(card,text=f'{key}   ·   {low}…{high}°' + (' · presets only' if args.slave else ' · absolute CAN' if key=='RS00' else ''),bg='#16283a',fg='#c3d4de').pack(side='bottom')
         values[key] = tk.IntVar(value=saved[key])
         entries[key] = tk.StringVar(value=str(saved[key]))
+        band_entries[key] = tk.StringVar(value=saved_bands[key])
+        ttk.Label(controls, text='Blocked ranges (CSV)').grid(row=row+1, column=0, columnspan=3)
+        ttk.Entry(controls, textvariable=band_entries[key], width=16).grid(row=row+1, column=3, columnspan=3)
         entry = ttk.Entry(controls, textvariable=entries[key], width=5, justify='center')
         entry.grid(row=row, column=1)
         entry.bind('<Return>', lambda _, k=key: adjust(k, None))
+        if key == 'RS00':
+            ttk.Label(controls,text='Target (°)').grid(row=row,column=0,sticky='e')
+            ttk.Label(controls,text='Current (encoder °)').grid(row=0,column=0,columnspan=3)
+            ttk.Entry(controls,textvariable=current,state='readonly',width=5,justify='center').grid(row=0,column=3)
+            if not args.slave:
+                ttk.Button(controls,text='Read current',command=read_current).grid(row=0,column=4,columnspan=2)
         ttk.Button(controls, width=5,text='Apply', command=lambda k=key: adjust(k, None)).grid(row=row, column=5)
         for col, (label, delta) in enumerate((('−', -1), ('0', 0), ('+', 1)), 2):
             ttk.Button(controls, text=label, width=2, command=lambda k=key,d=delta: adjust(k,d)).grid(row=row,column=col)
@@ -404,6 +522,7 @@ def run_gui(args, wifi, control):
         staged[pin].trace_add('write',refresh)
     def persist():
         nonlocal active
+        if failed or job is not None: return
         print(f'Save requested: wrist D43={entries["D43"].get()!r}, '
               f'mode={"manual" if manual else "monitor"}, Uno ready={input_ready}, '
               f'Mega ready={ready}, input age={monotonic()-last_frame:.2f}s', flush=True)
@@ -411,7 +530,6 @@ def run_gui(args, wifi, control):
             status.set('Not saved · connect the Uno to capture pot neutrals'); return
         try:
             # Manual preview has no pot samples; preserve the stored centers.
-            read_config = (lambda: slave_config(args.slave)) if args.slave else load_config
             pot_result = 'unchanged' if manual else 'captured'
             try:
                 measured = read_config()[0] if manual else stationary_centers(samples)
@@ -422,9 +540,23 @@ def run_gui(args, wifi, control):
                 measured = read_config()[0]
                 pot_result = 'unchanged: ' + calibration_error(exc)
             angles = validate_servos({k:int(entry.get()) for k,entry in entries.items()})
-        except ValueError as exc:
+            bands = validate_bands({k:entry.get() for k,entry in band_entries.items()})
+            for k, angle in angles.items():
+                check_target(k, angle, bands)
+        except (ValueError, OSError) as exc:
             status.set(f'Nothing applied or saved · {calibration_error(exc)}'); return
         pending_moves = [k for k in angles if k != 'RS00' and angles[k] != values[k].get()]
+        if not args.slave and pending_moves and not ready:
+            status.set('Nothing applied or saved · Mega preview is not ready'); return
+        if not args.slave and angles['RS00'] != values['RS00'].get():
+            snapshot = [v.get() for v in (*entries.values(), *band_entries.values())]
+            def resume():
+                values['RS00'].set(angles['RS00'])
+                if snapshot != [v.get() for v in (*entries.values(), *band_entries.values())]:
+                    status.set('RS00 command acknowledged; edits changed · not saved'); return
+                persist()
+            request_rs(angles['RS00'], resume)
+            return
         if pending_moves and not args.slave:
             if not ready:
                 status.set('Nothing applied or saved · Mega preview is not ready'); return
@@ -437,18 +569,20 @@ def run_gui(args, wifi, control):
             except (OSError, RuntimeError) as exc:
                 fail(f'Not saved · batch interrupted; some joints may have moved: {exc}'); return
         try:
-            if args.slave: slave_config(args.slave, [measured, angles])
-            else: save(measured, servos=angles)
-            if read_config() != (measured, angles):
+            if args.slave: slave_config(args.slave, [measured, angles, bands])
+            else: save_gui(measured, servos=angles, bands=bands)
+            if read_config() != (measured, angles, bands):
                 raise ValueError('Calibration read-back does not match the requested settings')
         except (ValueError, OSError) as exc:
-            status.set(f'Cannot save calibration: {calibration_error(exc)}')
+            fail(f'Cannot save calibration: {calibration_error(exc)}')
             messagebox.showerror('Cannot save calibration', calibration_error(exc)); return
         for pin,v in measured.items(): staged[pin].set(v)
+        saved_bands.update(bands)
+        for k,v in bands.items(): band_entries[k].set(v)
         for k,v in angles.items(): values[k].set(v); entries[k].set(str(v))
         status.set(f'Wrist D43: {angles["D43"]}° saved and verified · pot neutrals {pot_result}')
     ttk.Label(panel, text='−/+ : 1 degree     0 : restore factory neutral').grid(row=9,columnspan=5,pady=8)
-    if not args.slave: ttk.Button(header, text='Release servos', command=lambda: (release(), status.set('Servos released'))).grid(row=2,column=0,sticky='w')
+    if not args.slave: ttk.Button(header, text='Release servos', command=lambda: release() and status.set('Release requested')).grid(row=2,column=0,sticky='w')
     ttk.Button(panel, text='Save presets and pot neutrals' if args.slave else 'Apply edits, capture pot neutrals and save', command=persist).grid(row=7,column=0,columnspan=9,pady=4)
     ttk.Label(panel, textvariable=status).grid(row=8,columnspan=5,pady=6)
     root.after_idle(connect)
@@ -456,6 +590,7 @@ def run_gui(args, wifi, control):
     try: root.mainloop()
     finally:
         release()
+        pool.shutdown(wait=True)
         if uno: uno.close()
         if port: port.close()
 

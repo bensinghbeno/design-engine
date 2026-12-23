@@ -5,6 +5,12 @@ cd -- "$(dirname -- "$0")"
 host=192.168.0.113
 uno=${UNO_PORT:-/dev/ttyACM0}
 target=anafi@$host
+limits='env -u RS00_MIN_DEG -u RS00_MAX_DEG'
+case "$#:${1:-}" in
+    0:) limits+=" -u RS00_SECURED_4A";;
+    1:--confirm-secured-load-rs00) limits+=" RS00_SECURED_4A=1";;
+    *) echo "Usage: $0 [--confirm-secured-load-rs00]" >&2; exit 2;;
+esac
 opts=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=5)
 exec 9>"${XDG_RUNTIME_DIR:?}/machi-live-gui.lock"
 flock -n 9 || { echo 'Live GUI launcher already running; close its window first.' >&2; exit 1; }
@@ -49,7 +55,10 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
 python3 -u uno_udp.py --uno-port "$uno" --host "$host" --udp-port 45715 9>&- & reader=$!
+mkdir -p logs
+trace=$(mktemp "logs/gui-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX.log")
+echo "GUI motor and fault trace: $PWD/$trace"
 ssh -n -X "${opts[@]}" -o ServerAliveInterval=5 -o ServerAliveCountMax=2 "$target" \
-    'cd ~/dev/design-engine/projects/robotics/machi-1/servo-pot-gui && exec python3 -u servo-pot-gui.py --wifi' 9>&- & gui=$!
+    "cd ~/dev/design-engine/projects/robotics/machi-1/servo-pot-gui && exec $limits python3 -u servo-pot-gui.py --wifi" 9>&- > >(tee "$trace") 2>&1 & gui=$!
 # Either a closed GUI (including startup failure) or a failed sender ends the session.
 wait -n

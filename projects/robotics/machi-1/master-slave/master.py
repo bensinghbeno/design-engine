@@ -7,7 +7,7 @@ import csv
 from contextlib import ExitStack, redirect_stdout, redirect_stderr
 import traceback
 from datetime import datetime, timezone
-from pot_centers import CONFIG, load_config, stationary_centers, save
+from pot_centers import CONFIG, band_flags, load_bands, load_config, stationary_centers, save
 import math
 from pathlib import Path
 import secrets
@@ -233,6 +233,7 @@ def main():
         return
     try:
         centers, servos = load_config()
+        bands = load_bands()
     except (ValueError, OSError) as exc:
         p.error(f'{CONFIG}: {exc}')
     if a.current is None:
@@ -242,11 +243,12 @@ def main():
     if a.motor_id == 253 or Path(a.pot_port).resolve() == Path(a.motor_port).resolve():
         p.error('Use separate ports and a motor ID different from host 253')
     stop, errors = threading.Event(), []
-    flags = ' '.join(f'-DNEUTRAL_{pin}={deg}' for pin, deg in servos.items() if pin != 'RS00')
-    if a.udp_bind: flags += ' -DUDP_INPUT'
+    flags = [f'-DNEUTRAL_{pin}={deg}' for pin, deg in servos.items() if pin != 'RS00']
+    flags.extend(band_flags(bands))
+    if a.udp_bind: flags.append('-DUDP_INPUT')
     print('Flashing and verifying configured Mega firmware before bridge startup…', flush=True)
     subprocess.run(['arduino-cli', 'compile', '--fqbn', 'arduino:avr:mega', '--build-property',
-                    'compiler.cpp.extra_flags=' + flags, '--upload', '--verify', '--port', a.pot_port,
+                    'compiler.cpp.extra_flags=' + ' '.join(flags), '--upload', '--verify', '--port', a.pot_port,
                     str(CONFIG.parent)], check=True)
     with ExitStack() as session:
         mega = session.enter_context(serial.Serial(a.pot_port, 115200, timeout=.15, write_timeout=.1, exclusive=True))
@@ -317,7 +319,7 @@ def main():
                     return
                 bridge.follow(view, link, 135, current=a.current,
                               accel=a.accel_rad_s2, secured=a.confirm_secured_load_rs00, reverse=True,
-                              center=centers['A0'], neutral_trim=servos['RS00'], extra_smooth=a.smooth_pitch)
+                              center=centers['A0'], neutral_trim=servos['RS00'], extra_smooth=a.smooth_pitch, bands=bands)
         except bridge.PotNotNeutral:
             if selected is None:
                 raise

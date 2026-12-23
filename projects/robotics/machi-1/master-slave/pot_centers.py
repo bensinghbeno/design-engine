@@ -1,6 +1,8 @@
 """Update the pot section of the shared JSON calibration from a stationary capture."""
 import argparse
 import json
+import re
+from functools import lru_cache
 from pathlib import Path
 from statistics import median
 
@@ -50,7 +52,7 @@ AXES = {'RS00': ('Shoulder pitch · startup trim', 0, -135, 135),
 
 def load_config():
     data = json.loads(CONFIG.read_text())
-    if not isinstance(data, dict) or set(data) != {'pot_center_adc', 'servo_neutral_deg'}:
+    if not isinstance(data, dict) or set(data) - {'actuator_deadbands_deg', 'gui_rs00_absolute_deg'} != {'pot_center_adc', 'servo_neutral_deg'}:
         raise ValueError('Expected pot_center_adc and servo_neutral_deg sections')
     return validate(data['pot_center_adc']), validate_servos(data['servo_neutral_deg'])
 
@@ -64,10 +66,62 @@ def validate_servos(values):
     return values
 
 
-def save(result=None, *, servos=None):
+@lru_cache(maxsize=256)
+def _ranges(key, text):
+    result = []
+    if text.strip():
+        for field in text.split(','):
+            match = re.fullmatch(r'\s*(-?\d+)\s*-\s*(-?\d+)\s*', field)
+            if not match:
+                raise ValueError(f'{key}: expected ranges like 0-20,40-50')
+            lo, hi = map(int, match.groups())
+            if not AXES[key][2] <= lo <= hi <= AXES[key][3]:
+                raise ValueError(f'{key}: invalid range {field} (limits {AXES[key][2]}..{AXES[key][3]}°)')
+            result.append((lo, hi))
+    return tuple(result)
+
+
+def validate_bands(bands):
+    if not isinstance(bands, dict) or bands.keys() != AXES.keys() or not all(isinstance(s, str) for s in bands.values()):
+        raise ValueError('Expected range text for every actuator')
+    return {k: ','.join(f'{a}-{b}' for a,b in _ranges(k,s)) for k,s in bands.items()}
+
+
+def load_bands():
+    data = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
+    return validate_bands(data.get('actuator_deadbands_deg', dict.fromkeys(AXES, '')))
+
+
+def blocked(key, angle, bands):
+    return any(lo <= angle <= hi for lo,hi in _ranges(key,bands[key]))
+
+
+def band_flags(bands):
+    return [f'-DBLOCK_{k}(x)=(' + '||'.join(f'((x)>={a}&&(x)<={b})' for a,b in _ranges(k,s)) + ')'
+            for k,s in validate_bands(bands).items() if s and k != 'RS00']
+
+
+def load_gui_config():
+    pots, angles = load_config()
+    angles['RS00'] = json.loads(CONFIG.read_text()).get('gui_rs00_absolute_deg', 0)
+    return pots, validate_servos(angles)
+
+
+def save_gui(result, *, servos, bands):
+    _, legacy = load_config()
+    save(result, servos={**servos, 'RS00': legacy['RS00']}, bands=bands,
+         gui_absolute=validate_servos(servos)['RS00'])
+
+
+def save(result=None, *, servos=None, bands=None, gui_absolute=None):
     pots, old = load_config() if CONFIG.exists() else ({}, {k:v[1] for k,v in AXES.items()})
     data = dict(pot_center_adc=validate(pots if result is None else result),
                 servo_neutral_deg=validate_servos(old if servos is None else servos))
+    data['actuator_deadbands_deg'] = load_bands() if bands is None else validate_bands(bands)
+    if gui_absolute is None and CONFIG.exists():
+        gui_absolute = json.loads(CONFIG.read_text()).get('gui_rs00_absolute_deg')
+    if gui_absolute is not None:
+        data['gui_rs00_absolute_deg'] = gui_absolute
     tmp = CONFIG.with_suffix('.json.tmp')
     tmp.write_text(json.dumps(data, indent=2) + '\n')
     tmp.replace(CONFIG)
