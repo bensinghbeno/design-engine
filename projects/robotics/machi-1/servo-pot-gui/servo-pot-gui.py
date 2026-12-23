@@ -128,8 +128,8 @@ def main():
     inputs.add_argument('--wifi', action='store_true', help='Listen on Wi-Fi for Uno telemetry (UDP 45715)')
     parser.add_argument('--slave', metavar='USER@HOST', help='Load/save calibration on the robot via SSH; preset editing only')
     args = parser.parse_args()
-    if args.slave and (args.mega_port or args.wifi or args.udp_port is None):
-        parser.error('--slave requires master-side --udp-port monitoring without a Mega preview')
+    if args.slave and (args.mega_port or args.wifi):
+        parser.error('--slave uses direct Uno USB or localhost telemetry without a Mega preview')
     wifi = wifi_ipv4()
     if args.wifi:
         if not wifi: parser.error('No active Wi-Fi IPv4 address found')
@@ -200,11 +200,11 @@ def run_gui(args, wifi, control):
         return [p.device for p in comports() if p.vid in (0x2341, 0x2a03) and p.pid in (0x0042, 0x0010)]
     udp_firmware = False
     latest_snapshot = None
-    manual = False
+    manual = bool(args.slave and not args.udp_port)
     neutral_snapshot = ('U'+''.join(f'{centers[p]:04d}' for p in PINS)+'1\n').encode()
     def toggle_mode():
         nonlocal manual, input_ready, latest_snapshot, last_frame, uno, port
-        if not manual and port is None:
+        if not manual and port is None and not args.slave:
             candidates = mega_candidates()
             if len(candidates) != 1:
                 messagebox.showwarning('Select Mega port', 'No unique Arduino Mega detected. Relaunch with --mega-port and its device path.'); return
@@ -219,17 +219,16 @@ def run_gui(args, wifi, control):
         pending.clear()
         for pin in PINS:
             samples[pin].clear(); dials[pin].update_value()
-        if uno: uno.close()
-        if not manual:
-            try: uno = LocalReceiver(args.udp_port, wifi if args.wifi else HOST)
-            except OSError as exc: fail(str(exc)); return
         last_frame = monotonic()
         switch.set('D2 gripper: —')
         badge.configure(text='MANUAL' if manual else 'WAITING',bg='#91caff' if manual else '#facc15')
-        mode_button.configure(text='Switch to Wi-Fi mode' if manual else 'Switch to manual mode')
+        mode_button.configure(text='Switch to monitor mode' if manual else 'Switch to manual mode')
         status.set('Manual preview · use Apply or +/−' if manual else 'Waiting for Uno telemetry…')
     mode_button = ttk.Button(header,text='Switch to manual mode',command=toggle_mode)
-    if args.udp_port and not args.slave: mode_button.grid(row=2,column=1)
+    if args.udp_port or args.slave: mode_button.grid(row=2,column=1)
+    if manual: mode_button.configure(text='Switch to monitor mode')
+    if args.slave and args.udp_port:
+        ttk.Label(header,text='Mirror only: stop the motion slave before calibration.').grid(row=3,columnspan=3)
     if args.slave: mega_status.set(f'Calibration: {args.slave} · presets only')
     def release():
         nonlocal active
@@ -298,7 +297,7 @@ def run_gui(args, wifi, control):
             if ready and active:
                 try: exchange(b'H', b'H')
                 except (RuntimeError, OSError) as exc: fail(str(exc))
-        elif uno and uno.is_open:
+        if uno and uno.is_open:
             try:
                 pending.extend(uno.read(4096))
                 while b'\n' in pending:
@@ -308,10 +307,10 @@ def run_gui(args, wifi, control):
                         if input_ready: raise
                         continue  # Port may open mid-frame.
                     if not input_ready:
-                        badge.configure(text='CONNECTED',bg='#4ade80')
+                        badge.configure(text='MANUAL' if manual else 'CONNECTED',bg='#4ade80')
                         status.set('Uno inputs live')
                     input_ready = True; last_frame = monotonic()
-                    latest_snapshot = ('U'+''.join(f'{readings[p]:04d}' for p in PINS)+str(state)+'\n').encode()
+                    if not manual: latest_snapshot = ('U'+''.join(f'{readings[p]:04d}' for p in PINS)+str(state)+'\n').encode()
                     switch.set('D2 gripper: ' + ('Pressed (LOW)' if state==0 else 'Released (HIGH)'))
                     for pin,v in readings.items():
                         samples[pin].append(v); dials[pin].update_value(v)
@@ -322,7 +321,7 @@ def run_gui(args, wifi, control):
                         samples[pin].clear(); dials[pin].update_value()
                     badge.configure(text='WAITING',bg='#facc15'); switch.set('D2 gripper: —')
                     status.set('Waiting for Uno telemetry…')
-                if ready and active:
+                if not manual and ready and active:
                     if monotonic()-last_frame > .35: release()
                     else: exchange(b'H', b'H')
             except (ValueError, OSError, RuntimeError) as exc: fail(str(exc))
@@ -413,14 +412,14 @@ def run_gui(args, wifi, control):
         if any(entries[k].get() != str(v.get()) for k,v in values.items()):
             messagebox.showwarning('Unapplied edit', 'Click Apply for each manually edited angle before saving.'); return
         try:
-            measured = load_config()[0] if manual else stationary_centers(samples)
+            measured = {p:staged[p].get() for p in PINS} if manual else stationary_centers(samples)
             angles = {k:v.get() for k,v in values.items()}
             if args.slave: slave_config(args.slave, [measured, angles])
             else: save(measured, servos=angles)
         except (ValueError, OSError) as exc:
             messagebox.showerror('Cannot save calibration', calibration_error(exc)); return
         for pin,v in measured.items(): staged[pin].set(v)
-        status.set('Saved servo presets · pot calibration unchanged' if manual else 'Saved · captured pot neutrals and applied servo presets')
+        status.set('Saved pot neutrals and servo presets')
         if args.slave: status.set(f'Saved pots and presets on {args.slave} · used at next slave startup')
     ttk.Label(panel, text='−/+ : 1 degree     0 : restore factory neutral').grid(row=9,columnspan=5,pady=8)
     if not args.slave: ttk.Button(panel, text='Release servos', command=lambda: (release(), status.set('Servos released'))).grid(row=7,column=0)
