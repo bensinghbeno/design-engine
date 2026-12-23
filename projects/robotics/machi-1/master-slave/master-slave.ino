@@ -106,7 +106,7 @@ void attachSelected(byte mask) {
   if (mask&2) { elbowPitch.writeMicroseconds(pitchPulse(elbowPitchCenter)); elbowPitch.attach(39,500,2500); }
   if (mask&4) { elbowYaw.write(elbowYawCenter); elbowYaw.attach(41); }
   if (mask&8) { elbowRoll.writeMicroseconds(pitchPulse(elbowRollNeutral)); elbowRoll.attach(36,500,2500); }
-  if (!limited || (mask&16)) { wristPitch.writeMicroseconds(map(wristStartDegrees,0,180,1000,2000)); wristPitch.attach(wristPitchPin,1000,2000); wristPitch.write(wristStartDegrees); }
+  if (!limited || (mask&16)) { wristPitch.write(wristStartDegrees); wristPitch.attach(wristPitchPin); wristPitch.write(wristStartDegrees); }
 }
 bool elbowReady=false;
 
@@ -252,7 +252,12 @@ void request() {
     if (pin==41 && deg>=elbowYawMin && deg<=elbowYawMax) s=&elbowYaw;
     if (pin==39 && deg>=elbowPitchMin && deg<=elbowPitchMax) s=&elbowPitch;
     if (pin==36 && deg>=10 && deg<=260) s=&elbowRoll;
-    if (pin==43 && deg<=180) { s=&wristPitch; lo=1000; hi=2000; }
+    if (pin==wristPitchPin && deg<=180) {
+      wristPitch.write(deg); // Preload the requested angle before enabling PWM.
+      if (!wristPitch.attached()) wristPitch.attach(wristPitchPin);
+      wristPitch.write(deg);
+      previewActive=true; previewTime=millis(); Serial.write(line,used); Serial.println(); return;
+    }
     if (pin==gripperPin && deg>=115 && deg<=180) s=&gripper;
     if (pin==rightGripperPin && deg<=65) s=&rightGripper;
     if (!s) return;
