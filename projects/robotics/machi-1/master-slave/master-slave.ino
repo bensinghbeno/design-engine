@@ -209,16 +209,13 @@ void updateElbow(unsigned long now, bool enabled) {
   elbowPitch.writeMicroseconds(lroundf(pos));
 }
 
-Servo *previewServo=nullptr;
-bool groupPreview=false;
+bool previewActive=false;
 unsigned long previewTime;
 void releasePreview() {
-  if (groupPreview) {
-    shoulderRoll.detach(); elbowPitch.detach(); elbowYaw.detach(); elbowRoll.detach(); wristPitch.detach();
-    gripper.detach(); rightGripper.detach(); groupPreview=false;
-  }
-  if (previewServo) previewServo->detach();
-  previewServo=nullptr;
+  if (!previewActive) return;
+  Servo *axes[]={&shoulderRoll,&elbowPitch,&elbowYaw,&elbowRoll,&wristPitch,&gripper,&rightGripper};
+  for (Servo *axis:axes) if (axis->attached()) axis->detach();
+  previewActive=false;
 }
 
 void request() {
@@ -239,13 +236,13 @@ void request() {
   if (!netValid || millis()-netTime>=inputTimeoutMs) return;
   if (line[0]=='C' && (used<10 || netSwitch==LOW)) return;
 #endif
-  if (!calibrated && used==1 && line[0]=='P' && !previewServo) {
-    attachSelected(31); groupPreview=true; previewServo=&shoulderRoll;
+  if (!calibrated && used==1 && line[0]=='P' && !previewActive) {
+    attachSelected(31); previewActive=true;
     previewTime=millis(); Serial.println('P'); return;
   }
   if (!calibrated && used==1 && line[0]=='V') { Serial.println(F("PREVIEW1")); return; }
   if (!calibrated && used==1 && line[0]=='X') { releasePreview(); return; }
-  if (!calibrated && used==1 && line[0]=='H' && previewServo) { previewTime=millis(); Serial.println('H'); return; }
+  if (!calibrated && used==1 && line[0]=='H' && previewActive) { previewTime=millis(); Serial.println('H'); return; }
   if (!calibrated && used==6 && line[0]=='J') {
     for (byte i=1;i<6;i++) if (!isdigit(line[i])) return;
     int pin=(line[1]-'0')*10+line[2]-'0';
@@ -263,12 +260,13 @@ void request() {
     if (s==&gripper) { gripperNeutral=deg; deg=gripperTarget(); }
     if (s==&rightGripper) { rightGripperNeutral=deg; deg=rightGripperTarget(); }
     int pulse=map(deg,0,scale,lo,hi);
-    if (!groupPreview && previewServo!=s) {
-      releasePreview(); s->writeMicroseconds(pulse); s->attach(pin,lo,hi); previewServo=s;
+    if (!s->attached()) {
+      s->writeMicroseconds(pulse); s->attach(pin,lo,hi);
     }
+    previewActive=true; // Keep earlier joints holding when another joint is adjusted.
     s->writeMicroseconds(pulse); previewTime=millis(); Serial.write(line,used); Serial.println(); return;
   }
-  if (previewServo && line[0]!='S' && line[0]!='G') return; // Allow read-only dashboard telemetry.
+  if (previewActive && line[0]!='S' && line[0]!='G') return; // Allow read-only dashboard telemetry.
   if ((line[0]=='K' || line[0]=='W') && used==5 && !calibrated) {
     int center=0;
     for (byte i=1;i<5;i++) {
@@ -363,7 +361,7 @@ void loop() {
   if (calibrated && now-netTime>=inputTimeoutMs) netFault=true;
   if (netFault) return; // Hold last PWM outputs until reset; never resume automatically.
 #endif
-  if (previewServo && now-previewTime>750) releasePreview();
+  if (previewActive && now-previewTime>750) releasePreview();
   if (now-lastTick<20) return;
   lastTick=now;
   if (gripper.attached()) gripper.write(gripperTarget());

@@ -119,12 +119,37 @@ def slave_config(host, data=None):
         return validate(pots), validate_servos(servos)
 
 
+def mega_candidates():
+    return [p.device for p in comports() if p.vid in (0x2341, 0x2a03) and p.pid in (0x0042, 0x0010)]
+
+
+def flash_preview(args):
+    ports = mega_candidates()
+    if args.mega_port:
+        ports = [p for p in ports if Path(p).resolve() == Path(args.mega_port).resolve()]
+    if len(ports) != 1:
+        raise ValueError('Expected one verified Arduino Mega. Check USB or select it with --mega-port.')
+    port = ports[0]
+    if not args.udp_port and Path(port).resolve() == Path(args.uno_port).resolve():
+        raise ValueError('Uno and Mega must use different ports')
+    if subprocess.run(['fuser', port]).returncode != 1:
+        raise ValueError('Mega port is busy or unavailable. Stop the motion slave before launching the GUI.')
+    _, servos = load_config()
+    flags = [f'-DNEUTRAL_{pin}={deg}' for pin, deg in servos.items() if pin != 'RS00']
+    if args.udp_port: flags.append('-DUDP_INPUT')
+    print(f'Flashing and verifying Mega on {port} before opening GUI…', flush=True)
+    subprocess.run(['arduino-cli', 'compile', '--fqbn', 'arduino:avr:mega', '--build-property',
+                    'compiler.cpp.extra_flags=' + ' '.join(flags), '--upload', '--verify', '--port', port,
+                    str(Path(__file__).resolve().parents[1] / 'master-slave')], check=True)
+    args.mega_port = port
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument('--uno-port', default='/dev/ttyACM0')
     inputs.add_argument('--udp-port', type=int, help='Receive Uno snapshots on localhost instead of opening USB')
-    parser.add_argument('--mega-port', help='Optional Mega running preview firmware (no upload)')
+    parser.add_argument('--mega-port', help='Verified Mega to flash before opening preview')
     inputs.add_argument('--wifi', action='store_true', help='Listen on Wi-Fi for Uno telemetry (UDP 45715)')
     parser.add_argument('--slave', metavar='USER@HOST', help='Load/save calibration on the robot via SSH; preset editing only')
     args = parser.parse_args()
@@ -140,6 +165,10 @@ def main():
         parser.error('Uno and Mega must use different ports')
     signal.signal(signal.SIGTSTP, signal.SIG_IGN)  # Keep Tk responsive to relaunch after Ctrl+Z.
     with claim_gui() as control:
+        if args.wifi or args.mega_port:
+            try: flash_preview(args)
+            except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+                parser.exit(1, f'Mega startup failed; GUI not opened: {exc}\n')
         run_gui(args, wifi, control)
 
 
@@ -196,8 +225,6 @@ def run_gui(args, wifi, control):
     ready = active = False
     mega_status = tk.StringVar(value='Mega: not connected')
     ttk.Label(header,textvariable=mega_status).grid(row=2,column=2,sticky='e')
-    def mega_candidates():
-        return [p.device for p in comports() if p.vid in (0x2341, 0x2a03) and p.pid in (0x0042, 0x0010)]
     udp_firmware = False
     latest_snapshot = None
     manual = bool(args.slave and not args.udp_port)
@@ -365,31 +392,6 @@ def run_gui(args, wifi, control):
         ttk.Button(controls, width=5,text='Apply', command=lambda k=key: adjust(k, None)).grid(row=row, column=5)
         for col, (label, delta) in enumerate((('−', -1), ('0', 0), ('+', 1)), 2):
             ttk.Button(controls, text=label, width=2, command=lambda k=key,d=delta: adjust(k,d)).grid(row=row,column=col)
-    def apply_all():
-        nonlocal active
-        if not ready or not (manual or input_ready):
-            status.set('Apply all needs a ready Mega preview · switch to manual mode or connect Uno inputs'); return
-        angles = {}
-        for key, (_, _, low, high) in AXES.items():
-            if key == 'RS00': continue  # CAN preset only, not a PWM servo.
-            try: angle = int(entries[key].get())
-            except ValueError: angle = low-1
-            if not low <= angle <= high:
-                status.set(f'Nothing applied · {key}: enter a whole number from {low} to {high}°'); return
-            angles[key] = angle
-        try:
-            # P starts group preview only when no previous preview is active.
-            if active: release()
-            exchange(b'P', b'P')
-            active = True
-            for key, angle in angles.items():
-                cmd = f'J{key[1:]}{angle:03d}'.encode()
-                exchange(cmd, cmd)
-                values[key].set(angle); entries[key].set(str(angle))
-        except (OSError, RuntimeError) as exc:
-            fail(f'Group preview interrupted: {exc}'); return
-        status.set(f'Applied {len(angles)} PWM servo positions · unsaved')
-    if not args.slave: ttk.Button(panel, text='Apply all servos', command=apply_all).grid(row=7,column=5)
     staged = {}
     for i,(pin,_) in enumerate(JOINTS,1):
         staged[pin] = tk.IntVar(value=centers[pin])
@@ -399,21 +401,13 @@ def run_gui(args, wifi, control):
             dials[p].center = staged[p].get(); dials[p].draw()
             widget.configure(text=f'Neutral ADC  ·  {staged[p].get()}')
         staged[pin].trace_add('write',refresh)
-    def capture():
-        if not input_ready: return
-        try: measured = stationary_centers(samples)
-        except ValueError as exc:
-            status.set(calibration_error(exc)); return
-        for pin,v in measured.items(): staged[pin].set(v)
-        status.set('Pot neutrals captured · not yet saved')
-    ttk.Button(panel,text='Capture pot neutrals',command=capture).grid(row=7,column=6,columnspan=3)
     def persist():
-        if not manual and not input_ready:
+        if manual or not input_ready or monotonic()-last_frame > .35:
             status.set('Not saved · connect the Uno to capture pot neutrals'); return
         if any(entries[k].get() != str(v.get()) for k,v in values.items()):
             messagebox.showwarning('Unapplied edit', 'Click Apply for each manually edited angle before saving.'); return
         try:
-            measured = {p:staged[p].get() for p in PINS} if manual else stationary_centers(samples)
+            measured = stationary_centers(samples)
             angles = {k:v.get() for k,v in values.items()}
             if args.slave: slave_config(args.slave, [measured, angles])
             else: save(measured, servos=angles)
@@ -423,8 +417,8 @@ def run_gui(args, wifi, control):
         status.set('Saved pot neutrals and servo presets')
         if args.slave: status.set(f'Saved pots and presets on {args.slave} · used at next slave startup')
     ttk.Label(panel, text='−/+ : 1 degree     0 : restore factory neutral').grid(row=9,columnspan=5,pady=8)
-    if not args.slave: ttk.Button(panel, text='Release servos', command=lambda: (release(), status.set('Servos released'))).grid(row=7,column=0)
-    ttk.Button(panel, text='Save pots + servos', command=persist).grid(row=7,column=1,columnspan=4)
+    if not args.slave: ttk.Button(header, text='Release servos', command=lambda: (release(), status.set('Servos released'))).grid(row=2,column=0,sticky='w')
+    ttk.Button(panel, text='Capture pot neutrals and save servo settings', command=persist).grid(row=7,column=0,columnspan=9,pady=4)
     ttk.Label(panel, textvariable=status).grid(row=8,columnspan=5,pady=6)
     root.after_idle(connect)
     root.after(150, heartbeat)
