@@ -1,5 +1,45 @@
 # Machi-1 Robotics
 
+## Uno master → robot PC: operator commands
+
+Start the sender on Ben’s PC, then choose **one** receiver on the robot PC: the GUI to inspect/calibrate inputs, or the slave for motion. Both use UDP port `45715`; close the GUI before starting the slave. The two `/dev/ttyACM0` paths refer to different boards on different PCs. Verify each device before use.
+
+**1. Remote PC (Ben, USB Uno) — send fresh pot and switch readings:**
+
+```bash
+cd ~/dev/machi-master/servo-pot-gui && python3 -u uno_udp.py --uno-port /dev/ttyACM0 --host 192.168.0.113 --udp-port 45715
+```
+
+`--host` is the **robot PC’s** address; update it if the address changes. The sender defaults to localhost and port `45715` if these options are omitted.
+
+**2a. Robot PC — Wi-Fi GUI:**
+
+```bash
+cd /home/anafi/dev/design-engine/projects/robotics/machi-1/servo-pot-gui && python3 -u servo-pot-gui.py --wifi
+```
+
+Wait for **CONNECTED** and check that the displayed readings follow the pots. Wi-Fi mode can also open an attached Mega for manual preview. For telemetry-only checks keep actuator power disconnected; manual preview commands can move servos.
+
+**2b. Robot PC — motion slave (instead of GUI):**
+
+```bash
+cd /home/anafi/dev/design-engine/projects/robotics/machi-1/master-slave && python3 -u slave.py --mega-port /dev/ttyACM0 --smooth-pitch
+```
+
+The slave flashes the Mega, discovers the sender and can **arm automatically** after neutral checks. Secure the arm, clear the workspace and resolve any motor fault first. If the log says **STOP NOT CONFIRMED**, use the hardware power disconnect. Other slave options: `--bind` (default `0.0.0.0`), `--udp-port` (`45715`), `--motor-port` (`/dev/ttyUSB0`). `--smooth-pitch` is optional.
+
+**Other GUI input modes** (run from `servo-pot-gui/`):
+
+| Mode | Command |
+| --- | --- |
+| Direct USB, no sender | `python3 servo-pot-gui.py --uno-port /dev/ttyACM0` |
+| Same-PC loopback sender | `python3 uno_udp.py --uno-port /dev/ttyACM0` |
+| Same-PC loopback GUI (second terminal) | `python3 servo-pot-gui.py --udp-port 45715` |
+
+Choose only one GUI input option: `--uno-port`, `--udp-port` (localhost only), or `--wifi`. Add `--mega-port DEVICE` to select a verified Mega running preview firmware.
+
+**Advanced robot-side commands:** From `master-slave/`, `python3 master.py --help` lists the underlying bridge options: `--mega-port` (alias `--pot-port`), `--udp-bind`, `--udp-peer`, `--discover-master`, `--udp-port`, `--motor-port`, `--motor-id`, `--current`, `--accel-rad-s2`, `--smooth-pitch`, `--limited`, and the mutually exclusive `--calibrate {pots,positions}` or `--confirm-secured-load-rs00`. Despite its name, this script runs on the **robot PC**, not Ben’s Uno PC. Each launcher above also accepts `--help` without starting a control run.
+
 ## Layout
 
 | Folder | Contents |
