@@ -402,23 +402,38 @@ def run_gui(args, wifi, control):
             widget.configure(text=f'Neutral ADC  ·  {staged[p].get()}')
         staged[pin].trace_add('write',refresh)
     def persist():
+        nonlocal active
         if manual or not input_ready or monotonic()-last_frame > .35:
             status.set('Not saved · connect the Uno to capture pot neutrals'); return
-        if any(entries[k].get() != str(v.get()) for k,v in values.items()):
-            messagebox.showwarning('Unapplied edit', 'Click Apply for each manually edited angle before saving.'); return
         try:
             measured = stationary_centers(samples)
-            angles = {k:v.get() for k,v in values.items()}
+            angles = validate_servos({k:int(entry.get()) for k,entry in entries.items()})
+        except ValueError as exc:
+            status.set(f'Nothing applied or saved · {calibration_error(exc)}'); return
+        pending_moves = [k for k in angles if k != 'RS00' and angles[k] != values[k].get()]
+        if pending_moves and not args.slave:
+            if not ready:
+                status.set('Nothing applied or saved · Mega preview is not ready'); return
+            try:
+                for k in pending_moves:
+                    cmd = f'J{k[1:]}{angles[k]:03d}'.encode()
+                    exchange(cmd, cmd)
+                    active = True
+                    values[k].set(angles[k])
+            except (OSError, RuntimeError) as exc:
+                fail(f'Not saved · batch interrupted; some joints may have moved: {exc}'); return
+        try:
             if args.slave: slave_config(args.slave, [measured, angles])
             else: save(measured, servos=angles)
         except (ValueError, OSError) as exc:
             messagebox.showerror('Cannot save calibration', calibration_error(exc)); return
         for pin,v in measured.items(): staged[pin].set(v)
+        for k,v in angles.items(): values[k].set(v); entries[k].set(str(v))
         status.set('Saved pot neutrals and servo presets')
         if args.slave: status.set(f'Saved pots and presets on {args.slave} · used at next slave startup')
     ttk.Label(panel, text='−/+ : 1 degree     0 : restore factory neutral').grid(row=9,columnspan=5,pady=8)
     if not args.slave: ttk.Button(header, text='Release servos', command=lambda: (release(), status.set('Servos released'))).grid(row=2,column=0,sticky='w')
-    ttk.Button(panel, text='Capture pot neutrals and save servo settings', command=persist).grid(row=7,column=0,columnspan=9,pady=4)
+    ttk.Button(panel, text='Save presets and pot neutrals' if args.slave else 'Apply edits, capture pot neutrals and save', command=persist).grid(row=7,column=0,columnspan=9,pady=4)
     ttk.Label(panel, textvariable=status).grid(row=8,columnspan=5,pady=6)
     root.after_idle(connect)
     root.after(150, heartbeat)
