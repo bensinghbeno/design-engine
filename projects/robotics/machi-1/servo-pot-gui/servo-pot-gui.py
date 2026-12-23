@@ -217,6 +217,7 @@ def run_gui(args, wifi, control):
     values = {}
     entries = {}
     status = tk.StringVar(value='Waiting for Uno telemetry…')
+    status.trace_add('write', lambda *_: print(status.get(), flush=True))
     uno = None
     last_frame = monotonic()
     pending = bytearray()
@@ -403,10 +404,23 @@ def run_gui(args, wifi, control):
         staged[pin].trace_add('write',refresh)
     def persist():
         nonlocal active
-        if manual or not input_ready or monotonic()-last_frame > .35:
+        print(f'Save requested: wrist D43={entries["D43"].get()!r}, '
+              f'mode={"manual" if manual else "monitor"}, Uno ready={input_ready}, '
+              f'Mega ready={ready}, input age={monotonic()-last_frame:.2f}s', flush=True)
+        if not manual and (not input_ready or monotonic()-last_frame > .35):
             status.set('Not saved · connect the Uno to capture pot neutrals'); return
         try:
-            measured = stationary_centers(samples)
+            # Manual preview has no pot samples; preserve the stored centers.
+            read_config = (lambda: slave_config(args.slave)) if args.slave else load_config
+            pot_result = 'unchanged' if manual else 'captured'
+            try:
+                measured = read_config()[0] if manual else stationary_centers(samples)
+            except ValueError as exc:
+                if manual: raise
+                # A rejected neutral must not erase the last good calibration
+                # or prevent an independently validated servo preset save.
+                measured = read_config()[0]
+                pot_result = 'unchanged: ' + calibration_error(exc)
             angles = validate_servos({k:int(entry.get()) for k,entry in entries.items()})
         except ValueError as exc:
             status.set(f'Nothing applied or saved · {calibration_error(exc)}'); return
@@ -425,12 +439,14 @@ def run_gui(args, wifi, control):
         try:
             if args.slave: slave_config(args.slave, [measured, angles])
             else: save(measured, servos=angles)
+            if read_config() != (measured, angles):
+                raise ValueError('Calibration read-back does not match the requested settings')
         except (ValueError, OSError) as exc:
+            status.set(f'Cannot save calibration: {calibration_error(exc)}')
             messagebox.showerror('Cannot save calibration', calibration_error(exc)); return
         for pin,v in measured.items(): staged[pin].set(v)
         for k,v in angles.items(): values[k].set(v); entries[k].set(str(v))
-        status.set('Saved pot neutrals and servo presets')
-        if args.slave: status.set(f'Saved pots and presets on {args.slave} · used at next slave startup')
+        status.set(f'Wrist D43: {angles["D43"]}° saved and verified · pot neutrals {pot_result}')
     ttk.Label(panel, text='−/+ : 1 degree     0 : restore factory neutral').grid(row=9,columnspan=5,pady=8)
     if not args.slave: ttk.Button(header, text='Release servos', command=lambda: (release(), status.set('Servos released'))).grid(row=2,column=0,sticky='w')
     ttk.Button(panel, text='Save presets and pot neutrals' if args.slave else 'Apply edits, capture pot neutrals and save', command=persist).grid(row=7,column=0,columnspan=9,pady=4)
