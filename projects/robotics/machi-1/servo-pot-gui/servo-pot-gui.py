@@ -184,7 +184,7 @@ def run_gui(args, wifi, control):
         card = cards[pin] = tk.Frame(monitor,bg='#16283a',padx=5,pady=5)
         card.grid(row=i//3,column=i%3,padx=4,pady=4,sticky='nsew')
         tk.Label(card,text=f'{name}  ·  Uno A{i}',bg='#16283a',fg='white',font=('TkDefaultFont',-17,'bold')).pack()
-        dials[pin] = Gauge(card, centers[pin]); dials[pin].pack(fill='both',expand=True)
+        dials[pin] = Gauge(card, centers[pin])
     values = {}
     entries = {}
     status = tk.StringVar(value='Waiting for Uno telemetry…')
@@ -355,8 +355,8 @@ def run_gui(args, wifi, control):
             tk.Label(card,text=f'{name} · D2 switch',bg='#16283a',fg='white').pack()
         else:
             card = cards[JOINTS[row-1][0]]
-        tk.Label(card,text=f'{key}   ·   {low}…{high}°' + ('   ·   preset only' if key=='RS00' else ''),bg='#16283a',fg='#c3d4de').pack()
-        controls = tk.Frame(card,bg='#16283a'); controls.pack(pady=3)
+        controls = tk.Frame(card,bg='#16283a'); controls.pack(side='bottom',pady=3)
+        tk.Label(card,text=f'{key}   ·   {low}…{high}°' + ('   ·   preset only' if key=='RS00' else ''),bg='#16283a',fg='#c3d4de').pack(side='bottom')
         values[key] = tk.IntVar(value=saved[key])
         entries[key] = tk.StringVar(value=str(saved[key]))
         entry = ttk.Entry(controls, textvariable=entries[key], width=5, justify='center')
@@ -393,7 +393,8 @@ def run_gui(args, wifi, control):
     staged = {}
     for i,(pin,_) in enumerate(JOINTS,1):
         staged[pin] = tk.IntVar(value=centers[pin])
-        label = tk.Label(cards[pin],bg='#16283a',fg='#ffbc65',text=f'Neutral ADC  ·  {centers[pin]}'); label.pack()
+        label = tk.Label(cards[pin],bg='#16283a',fg='#ffbc65',text=f'Neutral ADC  ·  {centers[pin]}'); label.pack(side='bottom')
+        dials[pin].pack(fill='both',expand=True)
         def refresh(*_, p=pin, widget=label):
             dials[p].center = staged[p].get(); dials[p].draw()
             widget.configure(text=f'Neutral ADC  ·  {staged[p].get()}')
