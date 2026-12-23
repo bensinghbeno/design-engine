@@ -1,5 +1,11 @@
 """Mega / RS00 master: A0 shoulder pitch, A4 shoulder roll, A8 elbow pitch, A12 elbow yaw."""
 import argparse
+import os
+import sys
+
+if __name__ == '__main__' and sys.argv[1:2] == ['--control']:
+    from control_session import local_main
+    sys.exit(local_main(sys.argv[2:]))
 import socket
 from udp_inputs import FRAME, UdpInputs
 import subprocess
@@ -11,7 +17,6 @@ from pot_centers import CONFIG, band_flags, load_bands, load_config, stationary_
 import math
 from pathlib import Path
 import secrets
-import sys
 import threading
 import time
 
@@ -257,6 +262,9 @@ def main():
         if a.udp_bind:
             sock = session.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
             sock.bind((a.udp_bind, a.udp_port)); sock.setblocking(False)
+            if 'MACHI_READY_FD' in os.environ:
+                with os.fdopen(int(os.environ.pop('MACHI_READY_FD')), 'wb') as ready:
+                    ready.write(b'MACHI/1 READY\n')
             address = wifi_ipv4() if a.udp_bind == '0.0.0.0' else a.udp_bind
             endpoint = f'{address}:{a.udp_port}' if address else f'all interfaces, UDP {a.udp_port} (Wi-Fi IPv4 unavailable)'
             if a.discover_master:

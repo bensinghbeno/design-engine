@@ -2,6 +2,20 @@
 
 ## Uno master → robot PC: operator commands
 
+**Supervised motion (Ben’s PC, from the machi-1 directory):**
+
+```bash
+python3 master-slave/master.py --control
+```
+
+Install the matching checkout on the robot first. This foreground Linux mode needs a verified SSH host key and noninteractive access to anafi@192.168.0.113. Verify both boards and secure the load before starting. Keep the terminal open. The robot runs the existing limited, smooth-pitch slave with its normal current and neutral checks; the Uno sender waits for verified Mega upload, exclusive Mega open and UDP bind. READY is not an actuator-enable acknowledgment. No higher-current override is provided.
+
+Ctrl+C or terminal EOF ends the session. A heartbeat detects a lost supervisor; it is not a hardware watchdog. Never depend on SSH, process exit, or a stale-PID check to remove torque. The robot deliberately leaves a persistent interlock **after every managed launch attempt that reaches flashing**, even on normal exit: the existing bridge cannot certify a whole-arm safe stop. For recovery, support the load, physically isolate all actuator power, verify that controllers/uploaders on both PCs have stopped, and only then remove the robot user's `~/.local/state/machi-1/verify-power-isolated` marker. Do not remove lock files: live owners retain their locks. A frozen owner requires on-site power-isolated recovery, not an automatic kill/restart. Recovery itself never starts motion.
+
+Role locks serialize supervised launches. Legacy discovery is conservative: only recognized same-user commands can be interrupted, with Linux pidfd support; otherwise stop them manually. Do not launch independent manual tools during preflight. Device-holder visibility depends on Linux procfs permissions. UDP discovery is unchanged; use a trusted network with only the intended Uno sender.
+
+**Manual alternatives (do not combine with supervised control):**
+
 Start the sender on Ben’s PC, then choose **one** receiver on the robot PC: the GUI to inspect/calibrate inputs, or the slave for motion. Both use UDP port `45715`; close the GUI before starting the slave. The two `/dev/ttyACM0` paths refer to different boards on different PCs. Verify each device before use.
 
 **1. Remote PC (Ben, USB Uno) — send fresh pot and switch readings:**

@@ -1,0 +1,309 @@
+"""Foreground supervision for the documented two-PC configuration (Linux)."""
+import argparse
+import contextlib
+import ctypes
+import fcntl
+import os
+from pathlib import Path
+import re
+import select
+import signal
+import socket
+import subprocess as sp
+import sys
+import time
+
+HERE = Path(__file__).resolve().parent
+HOST = '192.168.0.113'
+SSH = 'anafi@' + HOST
+REMOTE = '/home/anafi/dev/design-engine/projects/robotics/machi-1/master-slave/control_session.py'
+UNO = HERE.parent / 'servo-pot-gui/uno_udp.py'
+ACM, CAN = '/dev/ttyACM0', '/dev/ttyUSB0'
+READY = b'MACHI/1 READY\n'
+PULSE = b'MACHI/1 ALIVE\n'
+STATE = Path.home() / '.local/state/machi-1'
+LATCH = STATE / 'verify-power-isolated'
+
+
+@contextlib.contextmanager
+def lock(role):
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (STATE / (role + '.lock')).open('a') as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError(f'{role} session still owns lock; do not restart. Secure load and isolate motor power before manual recovery.')
+        yield f.fileno()
+
+
+def matching(proc, robot):
+    """Only interrupt recognized, unambiguous Python script invocations."""
+    scripts = (HERE / 'slave.py', HERE / 'master.py') if robot else (UNO,)
+    gui = UNO.with_name('servo-pot-gui.py')
+    names = {p.name for p in (*scripts, gui)}
+    python = r'python3?(?:\.\d+)?'
+    try:
+        argv = os.fsdecode((proc / 'cmdline').read_bytes()).rstrip('\0').split('\0')
+    except PermissionError:
+        try:
+            comm = (proc / 'comm').read_text().strip()
+        except PermissionError:
+            return False
+        if comm in names or re.fullmatch(python, comm):
+            raise RuntimeError(f'Cannot verify controller command line for PID {proc.name}.')
+        return False
+    args = argv[1:]
+    if args[:1] == ['-u']:
+        args.pop(0)
+    if not args or Path(args[0]).name not in names:
+        return False
+    try:
+        script = Path(args.pop(0))
+        if not script.is_absolute():
+            script = (proc / 'cwd').resolve(strict=True) / script
+        script = script.resolve(strict=True)
+        if script not in (*scripts, gui):
+            return False
+        if (proc.stat().st_uid != os.getuid() or not re.fullmatch(python, Path(argv[0]).name)
+                or not re.fullmatch(python, (proc / 'exe').resolve(strict=True).name)):
+            raise RuntimeError(f'Ambiguous controller PID {proc.name}; inspect manually.')
+    except OSError as exc:
+        if not proc.exists():
+            return False
+        raise RuntimeError(f'Cannot verify controller identity for PID {proc.name}.') from exc
+    if script == gui:
+        raise RuntimeError(f'GUI PID {proc.name} is active; close it manually before motion control.')
+    if script not in ((HERE / 'slave.py', HERE / 'master.py') if robot else (UNO,)):
+        return False
+    if args[:1] == ['--control']:
+        return False
+    # Refuse unknown modes rather than treating a coincidental path as ownership.
+    opts = {}
+    while args:
+        key = args.pop(0)
+        if key in opts:
+            raise RuntimeError(f'Ambiguous controller PID {proc.name}; inspect manually.')
+        if key in ('--limited', '--discover-master', '--smooth-pitch', '--local-gui'):
+            opts[key] = True
+        elif key in ('--uno-port', '--host', '--udp-port', '--mega-port', '--pot-port', '--bind', '--udp-bind', '--motor-port') and args:
+            opts[key] = args.pop(0)
+        else:
+            raise RuntimeError(f'Unrecognized controller mode PID {proc.name}; inspect manually.')
+    if not robot:
+        eligible = (set(opts) <= {'--host', '--uno-port', '--udp-port', '--local-gui'} and opts.get('--host') == HOST
+                    and os.path.realpath(opts.get('--uno-port', '')) == os.path.realpath(ACM))
+    else:
+        common = {'--motor-port', '--mega-port', '--udp-port', '--smooth-pitch'}
+        role = ((set(opts) <= common | {'--bind'} and opts.get('--bind', '0.0.0.0') == '0.0.0.0') if script.name == 'slave.py' else
+                (set(opts) <= common | {'--pot-port', '--limited', '--discover-master', '--udp-bind'} and
+                 opts.get('--limited') and opts.get('--discover-master') and opts.get('--udp-bind') == '0.0.0.0'))
+        eligible = (role and not {'--pot-port', '--mega-port'} <= set(opts)
+                    and os.path.realpath(opts.get('--mega-port', opts.get('--pot-port', ''))) == os.path.realpath(ACM)
+                    and os.path.realpath(opts.get('--motor-port', CAN)) == os.path.realpath(CAN))
+    if not eligible or opts.get('--udp-port', '45715') != '45715':
+        raise RuntimeError(f'Controller PID {proc.name} has different role/devices; inspect manually.')
+    return True
+
+
+def pidfd_call(name, *args):
+    # Python 3.8 on the robot can lack bindings even on a pidfd-capable kernel.
+    if name == 'open' and hasattr(os, 'pidfd_open'):
+        return os.pidfd_open(*args)
+    if name == 'interrupt' and hasattr(signal, 'pidfd_send_signal'):
+        return signal.pidfd_send_signal(args[0], signal.SIGINT)
+    if os.uname().machine not in ('x86_64', 'aarch64', 'armv7l'):
+        raise RuntimeError('No supported pidfd binding; stop the legacy controller manually.')
+    libc = ctypes.CDLL(None, use_errno=True)
+    result = (libc.syscall(434, args[0], 0) if name == 'open' else
+              libc.syscall(424, args[0], int(signal.SIGINT), None, 0))
+    if result < 0:
+        err = ctypes.get_errno()
+        raise OSError(err, 'pidfd operation failed: ' + os.strerror(err))
+    return result
+
+
+def check_visible_holders(proc, devs):
+    """A visible holder vetoes startup; hidden fds are not evidence either way.
+
+    The Uno sender also requests pyserial's advisory exclusive lock. Neither
+    check rules out a hidden or later non-cooperating opener.
+    """
+    try:
+        for item in (proc / 'fd').iterdir():
+            try:
+                target = os.readlink(item)
+            except (PermissionError, FileNotFoundError, ProcessLookupError):
+                continue
+            if target in devs:
+                raise RuntimeError(f'{target} held by PID {proc.name}; close its controller/GUI manually.')
+    except (PermissionError, FileNotFoundError, ProcessLookupError):
+        pass
+
+
+def preflight(robot):
+    devs = {os.path.realpath(p) for p in ((ACM, CAN) if robot else (ACM,))}
+    for proc in Path('/proc').iterdir():
+        if not proc.name.isdecimal():
+            continue
+        try:
+            if matching(proc, robot):
+                if robot:
+                    LATCH.touch()
+                fd = pidfd_call('open', int(proc.name))
+                try:
+                    if not matching(proc, robot):
+                        raise RuntimeError('Controller identity changed; refusing launch.')
+                    pidfd_call('interrupt', fd)
+                    if not select.select([fd], [], [], 6)[0]:
+                        raise RuntimeError(f'PID {proc.name} did not stop; isolate power. No forced kill.')
+                finally:
+                    os.close(fd)
+                continue
+            check_visible_holders(proc, devs)
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+    if robot:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.bind(('0.0.0.0', 45715))
+
+
+def stop(child, motor=False):
+    if child.poll() is not None:
+        return
+    os.killpg(child.pid, signal.SIGINT)
+    try:
+        child.wait(timeout=6)
+    except sp.TimeoutExpired:
+        if motor:
+            raise RuntimeError('Robot did not exit; isolate power. Controller left locked, not killed.')
+        child.kill()
+        child.wait()
+
+
+def parent_watch():
+    # Supervisors are single-threaded. Install before exec and close the fork race.
+    parent = os.getpid()
+    libc = ctypes.CDLL(None)
+    def install():
+        if libc.prctl(1, signal.SIGINT, 0, 0, 0) or os.getppid() != parent:
+            os._exit(1)
+    return install
+
+
+def remote():
+    with lock('robot') as fd:
+        preflight(True)
+        if LATCH.exists():
+            raise RuntimeError(f'Safe stop not independently verified. Secure and isolate all actuator power; verify no controllers remain before manually removing {LATCH}.')
+        LATCH.touch(exist_ok=False)
+        protocol = os.dup(1)
+        try:
+            env = dict(os.environ, MACHI_READY_FD=str(protocol), PATH=os.environ.get('PATH', '') + ':/snap/bin')
+            child = sp.Popen([sys.executable, '-u', str(HERE / 'slave.py'), '--mega-port', ACM, '--smooth-pitch'],
+                             stdin=sp.DEVNULL, stdout=sys.stderr, pass_fds=(protocol, fd), env=env,
+                             preexec_fn=parent_watch(), start_new_session=True)
+        finally:
+            os.close(protocol)
+        try:
+            last = time.monotonic()
+            while child.poll() is None:
+                if select.select([0], [], [], .25)[0]:
+                    data = os.read(0, 4096)
+                    if not data or data.strip(b'.'):
+                        break
+                    last = time.monotonic()
+                    os.write(1, PULSE)
+                    status = Path(f'/proc/{child.pid}/status').read_text()
+                    if any(line.startswith(('State:\tT', 'State:\tt')) for line in status.splitlines()):
+                        raise RuntimeError('Robot controller suspended; isolate actuator power')
+                if time.monotonic() - last > 8:
+                    raise RuntimeError('Master heartbeat lost')
+            return child.returncode or 0
+        finally:
+            stop(child, motor=True)
+
+
+def supervise(ssh, lockfd):
+    sender = None
+    data = b''
+    started = time.monotonic()
+    last_reply = started
+    pulse = 0
+    try:
+        while ssh.poll() is None:
+            now = time.monotonic()
+            if now - pulse >= 1:
+                os.write(ssh.stdin.fileno(), b'.')
+                pulse = now
+            if sender is None and now - started > 240:
+                raise RuntimeError('Timed out waiting for configured Mega')
+            if now - last_reply > (12 if sender else 30):
+                raise RuntimeError('Robot supervisor heartbeat lost; verify safe stop')
+            if sender is not None and sender.poll() is not None:
+                raise RuntimeError(f'Uno sender exited ({sender.returncode})')
+            readable = select.select([0, ssh.stdout], [], [], .2)[0]
+            if 0 in readable and not os.read(0, 4096):
+                return 0
+            if ssh.stdout in readable:
+                chunk = os.read(ssh.stdout.fileno(), 256)
+                if not chunk:
+                    break
+                data += chunk
+                while b'\n' in data:
+                    line, data = data.split(b'\n', 1)
+                    if line + b'\n' == PULSE:
+                        last_reply = now
+                    elif line + b'\n' == READY and sender is None:
+                        sender = sp.Popen([sys.executable, '-u', str(UNO), '--uno-port', ACM, '--host', HOST],
+                                          stdin=sp.DEVNULL, start_new_session=True, pass_fds=(lockfd,), preexec_fn=parent_watch())
+                    else:
+                        raise RuntimeError('Unexpected SSH control output; refusing startup')
+                if not any(frame.startswith(data) for frame in (READY, PULSE)):
+                    raise RuntimeError('Unexpected SSH control output; refusing startup')
+        raise RuntimeError('Remote session ended')
+    finally:
+        ssh.stdin.close()
+        try:
+            if sender is not None:
+                stop(sender)
+        finally:
+            try:
+                ssh.wait(timeout=10)
+            except sp.TimeoutExpired:
+                stop(ssh)
+            ssh.stdout.close()
+
+
+def signals():
+    def interrupt(*_):
+        raise KeyboardInterrupt
+    for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
+        signal.signal(sig, interrupt)
+
+
+def local_main(args):
+    argparse.ArgumentParser(description=__doc__).parse_args(args)
+    signals()
+    try:
+        runtime = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'))
+        with lock('master') as fd, (runtime / 'machi-live-gui.lock').open('a') as gui:
+            try:
+                fcntl.flock(gui, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise RuntimeError('Live GUI launcher active; close it before starting control.')
+            preflight(False)
+            ssh = sp.Popen(['ssh', '-T', '-oBatchMode=yes', '-oStrictHostKeyChecking=yes', '-oConnectTimeout=10',
+                            '-oServerAliveInterval=3', '-oServerAliveCountMax=2', SSH, 'exec python3 -u ' + REMOTE],
+                           stdin=sp.PIPE, stdout=sp.PIPE, start_new_session=True)
+            os.set_blocking(ssh.stdin.fileno(), False)
+            return supervise(ssh, fd)
+    except KeyboardInterrupt:
+        return 130
+    except (OSError, RuntimeError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    signals()
+    sys.exit(remote())
