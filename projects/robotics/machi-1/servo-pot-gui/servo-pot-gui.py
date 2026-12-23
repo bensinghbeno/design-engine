@@ -7,6 +7,9 @@ import os
 import socket
 import signal
 import struct
+import json
+import subprocess
+import shlex
 from time import sleep
 from uno_udp import LocalReceiver, wifi_ipv4, HOST, DEFAULT_PORT
 from time import monotonic
@@ -17,7 +20,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'master-slave'))
-from pot_centers import AXES, load_config, save, stationary_centers
+from pot_centers import AXES, load_config, save, stationary_centers, validate, validate_servos
 import math
 
 # Calibration keys are legacy Mega pins; Uno telemetry is in joint order.
@@ -97,6 +100,25 @@ def claim_gui():
         sleep(.1)
 
 
+def slave_config(host, data=None):
+    # Use the slave's own validator and atomic save; never pass data as shell code.
+    script = ('import json,sys; from pot_centers import load_config,save; '
+              + ('print(json.dumps(load_config()))' if data is None else
+                 'pots,servos=json.load(sys.stdin); save(pots,servos=servos)'))
+    command = ('cd ~/dev/design-engine/projects/robotics/machi-1/master-slave && python3 -c '
+               + shlex.quote(script))
+    try:
+        result = subprocess.run(['ssh','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes',
+                                 '-o','ConnectTimeout=4','--',host,command],
+                                input=json.dumps(data), capture_output=True, text=True, timeout=8)
+    except subprocess.TimeoutExpired as exc:
+        raise OSError('SSH timed out; reopen the GUI to check the slave calibration.') from exc
+    if result.returncode: raise OSError(result.stderr.strip() or 'Slave SSH request failed')
+    if data is None:
+        pots, servos = json.loads(result.stdout)
+        return validate(pots), validate_servos(servos)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     inputs = parser.add_mutually_exclusive_group()
@@ -104,7 +126,10 @@ def main():
     inputs.add_argument('--udp-port', type=int, help='Receive Uno snapshots on localhost instead of opening USB')
     parser.add_argument('--mega-port', help='Optional Mega running preview firmware (no upload)')
     inputs.add_argument('--wifi', action='store_true', help='Listen on Wi-Fi for Uno telemetry (UDP 45715)')
+    parser.add_argument('--slave', metavar='USER@HOST', help='Load/save calibration on the robot via SSH; preset editing only')
     args = parser.parse_args()
+    if args.slave and (args.mega_port or args.wifi or args.udp_port is None):
+        parser.error('--slave requires master-side --udp-port monitoring without a Mega preview')
     wifi = wifi_ipv4()
     if args.wifi:
         if not wifi: parser.error('No active Wi-Fi IPv4 address found')
@@ -131,7 +156,7 @@ def run_gui(args, wifi, control):
     root.after(100, check_relaunch)
     root.title('Pot and actuator neutral calibration')
     try:
-        centers, saved = load_config()
+        centers, saved = slave_config(args.slave) if args.slave else load_config()
     except (ValueError, OSError) as exc:
         messagebox.showerror('Cannot load calibration', calibration_error(exc)); root.destroy(); return
     root.configure(bg='#101e2d')
@@ -204,7 +229,8 @@ def run_gui(args, wifi, control):
         mode_button.configure(text='Switch to Wi-Fi mode' if manual else 'Switch to manual mode')
         status.set('Manual preview · use Apply or +/−' if manual else 'Waiting for Uno telemetry…')
     mode_button = ttk.Button(header,text='Switch to manual mode',command=toggle_mode)
-    if args.udp_port: mode_button.grid(row=2,column=1)
+    if args.udp_port and not args.slave: mode_button.grid(row=2,column=1)
+    if args.slave: mega_status.set(f'Calibration: {args.slave} · presets only')
     def release():
         nonlocal active
         active = False
@@ -312,7 +338,7 @@ def run_gui(args, wifi, control):
                 status.set(f'{key}: enter a whole number from {low} to {high}°'); return
         else:
             angle = default if delta == 0 else min(high, max(low, values[key].get() + delta))
-        if key != 'RS00':
+        if key != 'RS00' and not args.slave:
             if not ready or not (manual or input_ready):
                 status.set('Live adjustment needs Uno input and --mega-port')
                 return
@@ -322,7 +348,7 @@ def run_gui(args, wifi, control):
             active = True
         values[key].set(angle)
         entries[key].set(str(angle))
-        status.set(f'{key}: {angle}° · ' + ('preset only (CAN motor)' if key=='RS00' else 'live · unsaved'))
+        status.set(f'{key}: {angle}° · ' + ('preset only · unsaved' if args.slave or key=='RS00' else 'live · unsaved'))
     for row, (key, (name, default, low, high)) in enumerate(AXES.items(), 1):
         if key in ('D38', 'D40'):
             card = tk.Frame(panel,bg='#16283a',padx=5,pady=3)
@@ -364,7 +390,7 @@ def run_gui(args, wifi, control):
         except (OSError, RuntimeError) as exc:
             fail(f'Group preview interrupted: {exc}'); return
         status.set(f'Applied {len(angles)} PWM servo positions · unsaved')
-    ttk.Button(panel, text='Apply all servos', command=apply_all).grid(row=7,column=5)
+    if not args.slave: ttk.Button(panel, text='Apply all servos', command=apply_all).grid(row=7,column=5)
     staged = {}
     for i,(pin,_) in enumerate(JOINTS,1):
         staged[pin] = tk.IntVar(value=centers[pin])
@@ -388,13 +414,16 @@ def run_gui(args, wifi, control):
             messagebox.showwarning('Unapplied edit', 'Click Apply for each manually edited angle before saving.'); return
         try:
             measured = load_config()[0] if manual else stationary_centers(samples)
-            save(measured, servos={k:v.get() for k,v in values.items()})
+            angles = {k:v.get() for k,v in values.items()}
+            if args.slave: slave_config(args.slave, [measured, angles])
+            else: save(measured, servos=angles)
         except (ValueError, OSError) as exc:
             messagebox.showerror('Cannot save calibration', calibration_error(exc)); return
         for pin,v in measured.items(): staged[pin].set(v)
         status.set('Saved servo presets · pot calibration unchanged' if manual else 'Saved · captured pot neutrals and applied servo presets')
+        if args.slave: status.set(f'Saved pots and presets on {args.slave} · used at next slave startup')
     ttk.Label(panel, text='−/+ : 1 degree     0 : restore factory neutral').grid(row=9,columnspan=5,pady=8)
-    ttk.Button(panel, text='Release servos', command=lambda: (release(), status.set('Servos released'))).grid(row=7,column=0)
+    if not args.slave: ttk.Button(panel, text='Release servos', command=lambda: (release(), status.set('Servos released'))).grid(row=7,column=0)
     ttk.Button(panel, text='Save pots + servos', command=persist).grid(row=7,column=1,columnspan=4)
     ttk.Label(panel, textvariable=status).grid(row=8,columnspan=5,pady=6)
     root.after_idle(connect)

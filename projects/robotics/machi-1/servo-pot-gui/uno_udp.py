@@ -14,7 +14,7 @@ DEFAULT_PORT = 45715
 UNO_LINE = re.compile(b' '.join(b'A%d=([0-9]{1,4})' % i for i in range(6)) + rb' D2=[01]')
 
 
-def relay(uno, sock, dest, log):
+def relay(uno, sock, dest, log, mirror=None):
     writer = csv.writer(log)
     writer.writerow(('utc','event','frame','wire_stamp_ns','read_ms','send_ms','bytes','detail'))
     sent = empty = invalid = 0
@@ -39,6 +39,9 @@ def relay(uno, sock, dest, log):
                     row('send_error', stamp, read_ms, detail=str(exc)); raise
                 last_sent = time.monotonic(); sent += 1
                 row('sent', stamp, read_ms, round(1000*(last_sent-now),2), len(packet))
+                if mirror is not None:
+                    try: mirror.sendto(packet, (HOST, dest[1]))
+                    except OSError as exc: row('local_gui_error', stamp, detail=str(exc))
             end = time.monotonic()
             if end-report >= 2:
                 print(f'Uno TX: sent={sent} serial_timeouts={empty} invalid={invalid} last_valid_age={end-last_valid:.2f}s last_send_age={end-last_sent:.2f}s', flush=True)
@@ -101,6 +104,7 @@ def main():
     parser.add_argument('--uno-port', required=True)
     parser.add_argument('--host', default=HOST, help='GUI destination IPv4 address (default: localhost)')
     parser.add_argument('--udp-port', type=int, default=DEFAULT_PORT)
+    parser.add_argument('--local-gui', action='store_true', help='Also mirror frames to localhost on the same UDP port for the master PC GUI')
     args = parser.parse_args()
     if not 1 <= args.udp_port <= 65535: parser.error('Invalid UDP port')
     try:
@@ -110,7 +114,12 @@ def main():
             path.parent.mkdir(exist_ok=True)
             with path.open('x', buffering=1, newline='') as log:
                 print(f'Sender diagnostics: {path.resolve()}', flush=True)
-                relay(uno, sock, (args.host,args.udp_port), log)
+                if args.local_gui and socket.gethostbyname(args.host) != HOST:
+                    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as mirror:
+                        mirror.setblocking(False)
+                        relay(uno, sock, (args.host,args.udp_port), log, mirror)
+                else:
+                    relay(uno, sock, (args.host,args.udp_port), log)
     except KeyboardInterrupt: pass
     except OSError as exc: parser.exit(1, f'{exc}\n')
 

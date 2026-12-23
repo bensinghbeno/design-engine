@@ -12,6 +12,20 @@ cd ~/dev/machi-master/servo-pot-gui && python3 -u uno_udp.py --uno-port /dev/tty
 
 `--host` is the **robot PC’s** address; update it if the address changes. The sender defaults to localhost and port `45715` if these options are omitted.
 
+**Optional: GUI on Ben’s master PC while sending to the robot.** Use this sender **instead of** the one above, then run the second command in another terminal on Ben’s desktop:
+
+```bash
+cd ~/dev/machi-master/servo-pot-gui && python3 -u uno_udp.py --uno-port /dev/ttyACM0 --host 192.168.0.113 --local-gui
+```
+
+```bash
+cd ~/dev/machi-master/servo-pot-gui && python3 servo-pot-gui.py --udp-port 45715
+```
+
+Only the sender opens the Uno. The GUI shows local copies, not robot acknowledgments. Closing it does not stop the sender or robot. Calibration saves are local to Ben’s PC; manual Mega preview does not operate the remote Mega. Keep the sibling `master-slave/` directory with `pot_centers.py` and `calibration.json` when installing the GUI.
+
+To **save on the robot instead**, keep the same sender, and launch the GUI on Ben’s desktop with `python3 servo-pot-gui.py --udp-port 45715 --slave anafi@192.168.0.113`. This needs verified SSH host keys and noninteractive SSH access from Ben to the robot. The GUI reads the robot’s current calibration. Apply stages each edited angle without moving a servo; hold the pots stationary and choose **Save pots + servos** to write the robot’s calibration. The running slave keeps its current configuration until its next startup. Angles are presets, not measured actuator positions.
+
 **2a. Robot PC — Wi-Fi GUI:**
 
 ```bash
