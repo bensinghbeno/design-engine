@@ -58,7 +58,8 @@ python3 -u uno_udp.py --uno-port "$uno" --host "$host" --udp-port 45715 9>&- & r
 mkdir -p logs
 trace=$(mktemp "logs/gui-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX.log")
 echo "GUI motor and fault trace: $PWD/$trace"
+echo 'Keep the arm and both grippers clear: once ready, the live GUI automatically applies every saved PWM and RS00 absolute target once and holds position.'
 ssh -n -X "${opts[@]}" -o ServerAliveInterval=5 -o ServerAliveCountMax=2 "$target" \
-    "cd ~/dev/design-engine/projects/robotics/machi-1/servo-pot-gui && exec $limits python3 -u servo-pot-gui.py --wifi" 9>&- > >(tee "$trace") 2>&1 & gui=$!
+    "cd ~/dev/design-engine/projects/robotics/machi-1/servo-pot-gui && exec $limits python3 -u servo-pot-gui.py --wifi --restore-rs00" 9>&- > >(tee "$trace") 2>&1 & gui=$!
 # Either a closed GUI (including startup failure) or a failed sender ends the session.
 wait -n

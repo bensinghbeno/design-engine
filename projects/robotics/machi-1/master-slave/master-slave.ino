@@ -292,6 +292,7 @@ void request() {
     previewTime=millis(); Serial.println('P'); return;
   }
   if (!calibrated && used==1 && line[0]=='V') { Serial.println(F("PREVIEW1")); return; }
+  if (!calibrated && used==1 && line[0]=='Q') { Serial.println(F("EXACTJ1")); return; }
   if (!calibrated && used==1 && line[0]=='X') { releasePreview(); return; }
   if (!calibrated && used==1 && line[0]=='H' && previewActive) { previewTime=millis(); Serial.println('H'); return; }
   if (!calibrated && used==6 && line[0]=='J') {
@@ -307,14 +308,12 @@ void request() {
     if (pin==gripperPin && deg>=115 && deg<=180) s=&gripper;
     if (pin==rightGripperPin && deg<=65) s=&rightGripper;
     if (!s) return;
-    int effective=deg;
-    if ((s==&gripper || s==&rightGripper) && digitalRead(gripperSwitchPin)==LOW)
-      effective=s==&gripper ? 115 : 65;
-    if (blocked(pin,deg)||blocked(pin,effective)) return;
+    if (blocked(pin,deg)) return;
     if (pin==39 || pin==36) { lo=500; hi=2500; scale=270; }
-    if (s==&gripper) { gripperNeutral=deg; leftSelected=true; }
-    if (s==&rightGripper) { rightGripperNeutral=deg; rightSelected=true; }
-    outputPWM(*s,pin,effective,map(effective,0,scale,lo,hi));
+    // J holds this pulse until release/watchdog; the switch must not rewrite it.
+    if (s==&gripper) leftSelected=false;
+    if (s==&rightGripper) rightSelected=false;
+    outputPWM(*s,pin,deg,map(deg,0,scale,lo,hi));
     previewActive=true; // Keep earlier joints holding when another joint is adjusted.
     previewTime=millis(); Serial.write(line,used); Serial.println(); return;
   }

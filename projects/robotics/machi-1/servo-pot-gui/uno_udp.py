@@ -4,6 +4,7 @@ import csv
 import re
 from datetime import datetime, timezone
 import socket
+import struct
 import time
 import json
 import subprocess
@@ -74,6 +75,11 @@ class LocalReceiver:
             self.sock.close()
             raise
         self.latest = -1
+        self.received_at = None
+        # Linux SO_TIMESTAMPNS (native long timespec). Never date a queued
+        # datagram by the time the Tk event loop finally dequeues it.
+        self.timestamp_opt = getattr(socket, 'SO_TIMESTAMPNS', 35)
+        self.sock.setsockopt(socket.SOL_SOCKET, self.timestamp_opt, 1)
 
     @property
     def is_open(self):
@@ -85,7 +91,7 @@ class LocalReceiver:
     def read(self, size):
         newest = b''
         for _ in range(64):
-            try: packet = self.sock.recv(257)
+            try: packet, ancillary, _, _ = self.sock.recvmsg(257, socket.CMSG_SPACE(struct.calcsize('@ll')))
             except BlockingIOError: break
             parts = packet.split(b' ', 2)
             if len(packet)>256 or len(parts)!=3 or parts[0]!=b'MACHI1' or not parts[1].isdigit():
@@ -94,6 +100,14 @@ class LocalReceiver:
             if stamp <= self.latest or (self.local and not 0 <= time.monotonic_ns()-stamp < 500_000_000):
                 continue
             if not line.startswith(b'A0=') or b'\n' in line or b'\r' in line: continue
+            arrival = next((struct.unpack('@ll', data) for level, opt, data in ancillary
+                            if level == socket.SOL_SOCKET and opt == self.timestamp_opt), None)
+            if arrival is None: continue
+            sec, ns = arrival
+            age = (time.time_ns() - (sec * 10**9 + ns)) / 1e9
+            if age < 0: continue
+            self.received_at = time.monotonic() - age
+            if self.local: self.received_at = min(self.received_at, stamp / 1e9)
             self.latest, newest = stamp, line + b'\n'
         return newest
 
