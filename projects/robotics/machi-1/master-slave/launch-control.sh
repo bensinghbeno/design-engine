@@ -1,10 +1,12 @@
 #!/bin/bash
 set -eu
 cd -- "$(dirname -- "$0")"
-case "$#:${1:-}" in
-    0:|1:--confirm-area-clear) ;;
-    *) echo "Usage: $0 [--confirm-area-clear]" >&2; exit 2;;
-esac
+for opt in "$@"; do
+    case "$opt" in
+        --confirm-area-clear|--confirm-secured-load-rs00) ;;
+        *) echo "Usage: $0 [--confirm-area-clear] [--confirm-secured-load-rs00]" >&2; exit 2;;
+    esac
+done
 # Send the setup as a command, leaving the terminal available for sudo.
 setup=$(cat <<'REMOTE'
 set -eu

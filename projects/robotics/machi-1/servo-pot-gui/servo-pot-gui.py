@@ -157,6 +157,7 @@ def main():
     inputs.add_argument('--wifi', action='store_true', help='Listen on Wi-Fi for Uno telemetry (UDP 45715)')
     parser.add_argument('--slave', metavar='USER@HOST', help='Load/save calibration on the robot via SSH; preset editing only')
     parser.add_argument('--restore-rs00', action='store_true', help='Restore all saved actuator targets once on live Wi-Fi readiness')
+    parser.add_argument('--start-manual', action='store_true', help='Open the live Wi-Fi GUI in manual mode')
     args = parser.parse_args()
     if args.restore_rs00 and not args.wifi: parser.error('--restore-rs00 requires --wifi')
     if args.slave and (args.mega_port or args.wifi):
@@ -239,25 +240,33 @@ def run_gui(args, wifi, control):
     preview = job = None
     acknowledged = None
     current = tk.StringVar(value='—')
+    motion = tk.StringVar(value='')
+    ttk.Label(header,textvariable=motion).grid(row=4,column=0,columnspan=4,sticky='w')
+    ramp_mask = 0
     failed = False
     pool = ThreadPoolExecutor(max_workers=1)
     mega_status = tk.StringVar(value='Mega: not connected')
     ttk.Label(header,textvariable=mega_status).grid(row=2,column=2,sticky='e')
     udp_firmware = False
     latest_snapshot = None
-    manual = bool(args.slave and not args.udp_port)
-    restore_pending = args.wifi and not args.slave and args.restore_rs00
+    manual = bool((args.wifi and getattr(args, 'start_manual', False)) or (args.slave and not args.udp_port))
+    restore_pending = args.wifi and not manual and not args.slave and args.restore_rs00
     restore_deadline = None
     probe_finished = None
     exact_confirmed = False
     restore_queue = None  # Non-None from preflight through the final PWM ACK.
+    manual_pending = manual and args.wifi and args.restore_rs00
+    if manual_pending:
+        badge.configure(text='MANUAL', bg='#91caff')
+        status.set('Manual: waiting for Mega before applying saved targets')
     def cancel_restore(*_):
-        nonlocal restore_pending
+        nonlocal restore_pending, manual_pending
+        manual_pending = False
         restore_pending = False
         if restore_queue is not None: release()
     neutral_snapshot = ('U'+''.join(f'{centers[p]:04d}' for p in PINS)+'1\n').encode()
     def toggle_mode():
-        nonlocal manual, input_ready, latest_snapshot, last_frame, uno, port
+        nonlocal manual, manual_pending, input_ready, latest_snapshot, last_frame, uno, port
         if restore_pending or restore_queue is not None:
             status.set('Restoring saved positions first · Release servos to cancel, then switch mode')
             return
@@ -282,7 +291,9 @@ def run_gui(args, wifi, control):
         switch.set('D2 gripper: —')
         badge.configure(text='MANUAL' if manual else 'WAITING',bg='#91caff' if manual else '#facc15')
         mode_button.configure(text='Switch to monitor mode' if manual else 'Switch to manual mode')
-        status.set('Manual preview · use Apply or +/−' if manual else 'Waiting for Uno telemetry…')
+        manual_pending = manual and not args.slave
+        status.set('Manual: applying displayed targets when Mega is ready' if manual_pending else
+               'Manual presets only' if manual else 'Waiting for Uno telemetry…')
     mode_button = ttk.Button(header,text='Switch to manual mode',command=toggle_mode)
     if args.udp_port or args.slave: mode_button.grid(row=2,column=1)
     if manual: mode_button.configure(text='Switch to monitor mode')
@@ -290,6 +301,9 @@ def run_gui(args, wifi, control):
         ttk.Label(header,text='Mirror only: stop the motion slave before calibration.').grid(row=3,columnspan=3)
     if args.slave: mega_status.set(f'Calibration: {args.slave} · presets only')
     def release():
+        nonlocal ramp_mask
+        ramp_mask = 0
+        motion.set('')
         nonlocal active, preview, job, failed, acknowledged, restore_queue
         restore_queue = None
         cancel_restore()
@@ -327,6 +341,7 @@ def run_gui(args, wifi, control):
         if port: port.close()
         status.set(message)
     def exchange(command, expected):
+        nonlocal ramp_mask
         if udp_firmware:
             if not manual and (latest_snapshot is None or monotonic()-last_frame > .35):
                 raise RuntimeError('No fresh Uno input for Mega preview')
@@ -334,7 +349,12 @@ def run_gui(args, wifi, control):
             if port.readline().strip() != b'U':
                 raise RuntimeError('Mega did not acknowledge Uno inputs')
         port.write(command + b'\n')
-        if port.readline().strip() != expected:
+        reply = port.readline().strip()
+        if command == b'H':
+            if reply == b'H': ramp_mask = 0
+            elif reply.startswith(b'H ') and reply[2:].isdigit() and 0 < int(reply[2:]) < 128:
+                ramp_mask = int(reply[2:]); return
+        if reply != expected:
             raise RuntimeError('No valid Mega reply. Check port and install the live-preview firmware.')
     def probe():
         nonlocal ready, udp_firmware, probe_finished
@@ -398,9 +418,10 @@ def run_gui(args, wifi, control):
                 root.after(2500, lambda: probe() if port.is_open else None)
         except OSError as exc: fail(str(exc))
     def heartbeat():
-        nonlocal input_ready, last_frame, latest_snapshot, active, restore_queue
-        if restore_queue is not None and monotonic()-last_frame > .35: cancel_restore()
+        nonlocal input_ready, last_frame, latest_snapshot, active, restore_queue, manual_pending
+        if not manual and restore_queue is not None and monotonic()-last_frame > .35: cancel_restore()
         if failed: return
+        sample = None
         if preview is not None:
             try:
                 sample = preview.heartbeat()
@@ -408,9 +429,28 @@ def run_gui(args, wifi, control):
             except RuntimeError as exc:
                 fail(str(exc)); return
         if manual:
-            if ready and active:
-                try: exchange(b'H', b'H')
-                except (RuntimeError, OSError) as exc: fail(str(exc))
+            try:
+                if manual_pending and ready:
+                    manual_pending = False
+                    angles = validate_servos({k:int(entry.get()) for k, entry in entries.items()})
+                    bands = validate_bands({k:entry.get() for k, entry in band_entries.items()})
+                    for k, angle in angles.items(): check_target(k, angle, bands)
+                    exchange(b'Q', b'EXACTJ1')
+                    restore_queue = [(k, angles[k]) for k in AXES if k != 'RS00']
+                    request_rs(angles['RS00'], lambda: values['RS00'].set(angles['RS00']))
+                    if job is None: raise RuntimeError(status.get())
+                elif restore_queue and ready and job is None:
+                    k, angle = restore_queue.pop(0)
+                    cmd = f'J{k[1:]}{angle:03d}'.encode()
+                    exchange(cmd, cmd)
+                    values[k].set(angle)
+                    active = True
+                    if not restore_queue:
+                        restore_queue = None
+                        status.set('Manual: all actuator targets acknowledged · presets unchanged')
+                elif ready and active: exchange(b'H', b'H')
+            except ValueError as exc: status.set(f'Manual: targets not applied · {exc}')
+            except (RuntimeError, OSError) as exc: fail(str(exc)); return
         if uno and uno.is_open:
             try:
                 pending.extend(uno.read(4096))
@@ -453,6 +493,14 @@ def run_gui(args, wifi, control):
                     if monotonic()-last_frame > .35: release()
                     else: exchange(b'H', b'H')
             except (ValueError, OSError, RuntimeError) as exc: fail(str(exc))
+        if not failed:
+            moving = [k for i,k in enumerate(('D35','D39','D41','D36','D43','D38','D40')) if ramp_mask & (1<<i)]
+            if isinstance(sample, (float, int)) and acknowledged is not None and abs(sample-acknowledged)>1:
+                moving.insert(0, f'RS00 {sample:.1f}° → {acknowledged}°')
+            parts = []
+            if restore_queue is not None: parts.append(f'Applying servo targets · {len(restore_queue)} PWM pending')
+            if moving: parts.append('Ramping: ' + ', '.join(moving))
+            motion.set('   |   '.join(parts) or ('Holding commanded targets' if active or acknowledged is not None else ''))
         root.after(150, heartbeat)
     def read_current(delta=None):
         nonlocal job
@@ -590,12 +638,12 @@ def run_gui(args, wifi, control):
         if not manual and (not input_ready or monotonic()-last_frame > .35):
             status.set('Not saved · connect the Uno to capture pot neutrals'); return
         try:
-            # Manual preview has no pot samples; preserve the stored centers.
-            pot_result = 'unchanged' if manual else 'captured'
+            pot_result = 'captured'
             try:
-                measured = read_config()[0] if manual else stationary_centers(samples)
+                if not input_ready or monotonic()-last_frame > .35:
+                    raise ValueError('no fresh Uno telemetry')
+                measured = stationary_centers(samples)
             except ValueError as exc:
-                if manual: raise
                 # A rejected neutral must not erase the last good calibration
                 # or prevent an independently validated servo preset save.
                 measured = read_config()[0]

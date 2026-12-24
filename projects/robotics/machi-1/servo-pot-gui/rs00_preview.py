@@ -150,13 +150,16 @@ class Preview:
         self._path(math.degrees(bridge.position(link)), self._target, self._bands)
         _, speed, temp = link.last_feedback
         if not (abs(speed) < .08 and temp < 60):
-            raise RuntimeError('Unsafe startup speed or temperature')
+            raise RuntimeError(f'Unsafe startup speed or temperature: speed={speed:+.5f} rad/s '
+                               f'({"OK" if abs(speed) < .08 else "FAIL"}, require |speed| < 0.08 rad/s); '
+                               f'temperature={temp:.2f} °C ({"OK" if temp < 60 else "FAIL"}, require < 60 °C)')
         if not self._active():
             return
         link.send(3)
         if link.feedback() != 2:
             raise RuntimeError('Running state not confirmed')
         direction = None
+        previous_cmd, previous_time = 0., time.monotonic()
         last_report_seq = None
         last_report_time = 0.
         while self._active():
@@ -169,7 +172,12 @@ class Preview:
                 seq, target, bands = self._seq, self._target, self._bands
             self._path(math.degrees(here), target, bands)
             error = math.radians(target) - here
-            cmd = max(-.3, min(.3, bridge.tracking_velocity(error, .5)))
+            desired = max(-.3, min(.3, bridge.tracking_velocity(error, .5)))
+            tick = time.monotonic()
+            step = .5 * min(.05, max(0., tick - previous_time))
+            if previous_cmd * desired <= 0: previous_cmd = 0.
+            cmd = math.copysign(min(abs(desired), abs(previous_cmd) + step), desired)
+            previous_cmd, previous_time = cmd, tick
             sign = (cmd > 0) - (cmd < 0)
             now = time.monotonic()
             if seq != last_report_seq or direction != sign or now - last_report_time >= 1.:

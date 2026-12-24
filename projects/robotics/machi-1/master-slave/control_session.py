@@ -89,8 +89,51 @@ def lock(role):
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise RuntimeError(f'{role} session still owns lock; do not restart. Secure load and isolate motor power before manual recovery.')
+            if role != 'robot' or not LATCH.is_file() or not interrupt_orphan(os.fstat(f.fileno())):
+                raise RuntimeError(f'{role} session still owns lock; no verified orphan to stop.')
+            # Never unlink or replace the lock, even after confirmed process exit.
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield f.fileno()
+
+
+def orphan_holder(proc, locked):
+    status = (proc / 'status').read_text()
+    if not re.search(r'^PPid:\s+1$', status, re.M) or not matching(proc, True):
+        return False
+    # A direct launch can also be reparented to init. Require evidence of the
+    # inherited exclusive flock, not just a matching script or open file.
+    for entry in (proc / 'fd').iterdir():
+        if os.path.samestat(entry.stat(), locked):
+            info = (proc / 'fdinfo' / entry.name).read_text()
+            if re.search(r'^lock:\s+\d+: FLOCK\s+ADVISORY\s+WRITE\s', info, re.M):
+                return True
+    return False
+
+
+def interrupt_orphan(locked):
+    candidates = []
+    for proc in Path('/proc').iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            if proc.stat().st_uid == os.getuid() and orphan_holder(proc, locked):
+                candidates.append(proc)
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+    if len(candidates) != 1:
+        return False
+    proc, = candidates
+    fd = pidfd_call('open', int(proc.name))
+    try:
+        if not orphan_holder(proc, locked):
+            return False
+        print(f'Requesting graceful shutdown of orphan controller PID {proc.name}', file=sys.stderr, flush=True)
+        pidfd_call('interrupt', fd)
+        if not select.select([fd], [], [], 6)[0]:
+            raise RuntimeError('Orphan did not exit; isolate actuator power. Lock retained; no forced kill.')
+        return True
+    finally:
+        os.close(fd)
 
 
 def matching(proc, robot):
@@ -136,6 +179,10 @@ def matching(proc, robot):
         return False
     # Refuse unknown modes rather than treating a coincidental path as ownership.
     opts = {}
+    if robot and script.name == 'master.py' and args[-3:] == ['--confirm-secured-load-rs00', '--current', '5']:
+        del args[-3:]
+    elif robot and script.name == 'slave.py' and args[-1:] == ['--confirm-secured-load-rs00']:
+        args.pop()
     while args:
         key = args.pop(0)
         if key in opts:
@@ -247,7 +294,7 @@ def parent_watch():
     return install
 
 
-def remote():
+def remote(secured=False):
     with lock('robot') as fd:
         if os.path.lexists(LATCH):
             recover()
@@ -260,7 +307,8 @@ def remote():
         protocol = os.dup(1)
         try:
             env = dict(os.environ, MACHI_READY_FD=str(protocol), PATH=os.environ.get('PATH', '') + ':/snap/bin')
-            child = sp.Popen([sys.executable, '-u', str(HERE / 'slave.py'), '--mega-port', ACM, '--smooth-pitch'],
+            profile = ['--confirm-secured-load-rs00'] if secured else []
+            child = sp.Popen([sys.executable, '-u', str(HERE / 'slave.py'), '--mega-port', ACM, '--smooth-pitch'] + profile,
                              stdin=sp.DEVNULL, stdout=sys.stderr, pass_fds=(protocol, fd), env=env,
                              preexec_fn=parent_watch(), start_new_session=True)
         finally:
@@ -354,6 +402,7 @@ def signals():
 def local_main(args):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--confirm-area-clear', action='store_true', help='Authorize arming for this launch without a second Enter prompt')
+    parser.add_argument('--confirm-secured-load-rs00', action='store_true', help='Select the 5 A RS00 ceiling for a secured load')
     options = parser.parse_args(args)
     if options.confirm_area_clear and not os.isatty(0):
         parser.error('--confirm-area-clear requires an interactive operator terminal')
@@ -369,7 +418,7 @@ def local_main(args):
             if sp.run(['bash', str(HERE / 'flash-uno.sh'), ACM]).returncode:
                 raise RuntimeError('Local Uno flash failed; robot controller not started.')
             ssh = sp.Popen(['ssh', '-T', '-oBatchMode=yes', '-oStrictHostKeyChecking=yes', '-oConnectTimeout=10',
-                            '-oServerAliveInterval=3', '-oServerAliveCountMax=2', SSH, 'exec python3 -u ' + REMOTE],
+                            '-oServerAliveInterval=3', '-oServerAliveCountMax=2', SSH, 'exec python3 -u ' + REMOTE + (' --confirm-secured-load-rs00' if options.confirm_secured_load_rs00 else '')],
                            stdin=sp.PIPE, stdout=sp.PIPE, start_new_session=True)
             os.set_blocking(ssh.stdin.fileno(), False)
             return supervise(ssh, fd, options.confirm_area_clear)
@@ -382,4 +431,6 @@ def local_main(args):
 
 if __name__ == '__main__':
     signals()
-    sys.exit(remote())
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument('--confirm-secured-load-rs00', action='store_true')
+    sys.exit(remote(parser.parse_args().confirm_secured_load_rs00))

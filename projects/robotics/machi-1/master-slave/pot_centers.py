@@ -44,7 +44,7 @@ def stationary_centers(samples):
 
 
 AXES = {'RS00': ('Shoulder pitch · startup trim', 0, -135, 135),
-        'D35': ('Shoulder roll', 80, 50, 100), 'D39': ('Elbow pitch', 120, 59, 161),
+        'D35': ('Shoulder roll', 80, 50, 100), 'D39': ('Elbow pitch', 120, 0, 270),
         'D41': ('Elbow yaw', 26, 0, 180), 'D36': ('Elbow roll', 135, 10, 260),
         'D43': ('Wrist pitch', 90, 0, 180), 'D38': ('Left gripper', 140, 115, 180),
         'D40': ('Right gripper', 40, 0, 65)}

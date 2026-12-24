@@ -88,7 +88,7 @@ int rightGripperTarget() { return digitalRead(gripperSwitchPin)==LOW ? 65 : righ
 Servo wristPitch;   // D43, positional servo
 constexpr byte wristPitchPin=43;
 constexpr int shoulderRollMin=50, shoulderRollMax=100; // D35
-constexpr int elbowPitchMin=59, elbowPitchMax=161; // D39, 270-degree scale
+constexpr int elbowPitchMin=0, elbowPitchMax=270; // D39, 270-degree scale
 constexpr int elbowYawMin=0, elbowYawMax=180; // D41 standard servo command range
 constexpr int neutralBuffer=20; // Inclusive ADC counts either side of each pot center.
 constexpr int yawSweepMin=248, yawSweepMax=616, yawBuffer=neutralBuffer;
@@ -117,8 +117,10 @@ void updateWristPitch(unsigned long now, bool enabled) {
     ready=true;
   }
   raw=constrain(raw,wristAdcMin,wristAdcMax);
-  int target=raw<=wristPotCenter ? map(raw,wristAdcMin,wristPotCenter,0,90)
-                                : map(raw,wristPotCenter,wristAdcMax,90,180);
+  // Keep the GUI pose throughout the accepted pickup window, not just at boot.
+  int target=raw<low ? map(raw,wristAdcMin,low,0,wristStartDegrees)
+           : raw>high ? map(raw,high,wristAdcMax,wristStartDegrees,180)
+                      : wristStartDegrees;
   angle+=constrain(target-angle,-1,1);
   wristGoal=target;
   outputPWM(wristPitch,wristPitchPin,target,servoPulse(angle));
@@ -260,11 +262,25 @@ void updateElbow(unsigned long now, bool enabled) {
 
 bool previewActive=false;
 unsigned long previewTime;
+Servo *const previewAxes[]={&shoulderRoll,&elbowPitch,&elbowYaw,&elbowRoll,&wristPitch,&gripper,&rightGripper};
+int previewGoal[7]={};
+byte previewRamp(bool advance) {
+  byte mask=0;
+  for (byte i=0;i<7;++i) {
+    Servo &axis=*previewAxes[i];
+    if (!previewGoal[i] || !axis.attached()) continue;
+    int pulse=axis.readMicroseconds(), delta=previewGoal[i]-pulse;
+    if (!delta) continue;
+    mask |= 1<<i;
+    if (advance) axis.writeMicroseconds(pulse+constrain(delta,-3,3));
+  }
+  return mask;
+}
 void releasePreview() {
   if (!previewActive) return;
   Servo *axes[]={&shoulderRoll,&elbowPitch,&elbowYaw,&elbowRoll,&wristPitch,&gripper,&rightGripper};
   const byte pins[]={35,39,41,36,43,38,40};
-  for (byte i=0;i<sizeof(pins);++i) suppress(*axes[i],pins[i]);
+  for (byte i=0;i<sizeof(pins);++i) { previewGoal[i]=0; suppress(*axes[i],pins[i]); }
   leftSelected=rightSelected=false;
   previewActive=false;
 }
@@ -297,7 +313,12 @@ void request() {
   if (!calibrated && used==1 && line[0]=='V') { Serial.println(F("PREVIEW1")); return; }
   if (!calibrated && used==1 && line[0]=='Q') { Serial.println(F("EXACTJ1")); return; }
   if (!calibrated && used==1 && line[0]=='X') { releasePreview(); return; }
-  if (!calibrated && used==1 && line[0]=='H' && previewActive) { previewTime=millis(); Serial.println('H'); return; }
+  if (!calibrated && used==1 && line[0]=='H' && previewActive) {
+    previewTime=millis(); Serial.print('H');
+    byte moving=previewRamp(false);
+    if (moving) { Serial.print(' '); Serial.print(moving); }
+    Serial.println(); return;
+  }
   if (!calibrated && used==6 && line[0]=='J') {
     for (byte i=1;i<6;i++) if (!isdigit(line[i])) return;
     int pin=(line[1]-'0')*10+line[2]-'0';
@@ -316,7 +337,9 @@ void request() {
     // J holds this pulse until release/watchdog; the switch must not rewrite it.
     if (s==&gripper) leftSelected=false;
     if (s==&rightGripper) rightSelected=false;
-    outputPWM(*s,pin,deg,map(deg,0,scale,lo,hi));
+    int goal=map(deg,0,scale,lo,hi);
+    if (!s->attached()) outputPWM(*s,pin,deg,goal); // No measured starting pose after release.
+    for (byte i=0;i<7;++i) if (previewAxes[i]==s) previewGoal[i]=goal;
     previewActive=true; // Keep earlier joints holding when another joint is adjusted.
     previewTime=millis(); Serial.write(line,used); Serial.println(); return;
   }
@@ -420,6 +443,7 @@ void loop() {
   if (previewActive && now-previewTime>750) releasePreview();
   if (now-lastTick<20) return;
   lastTick=now;
+  if (!calibrated && previewActive) previewRamp(true);
   if (leftSelected) { int d=gripperTarget(); outputPWM(gripper,38,d,servoPulse(d)); }
   if (rightSelected) { int d=rightGripperTarget(); outputPWM(rightGripper,40,d,servoPulse(d)); }
   if (!calibrated) return;
