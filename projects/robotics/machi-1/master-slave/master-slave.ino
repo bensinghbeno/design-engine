@@ -228,12 +228,20 @@ void updateElbow(unsigned long now, bool enabled) {
   int raw=analogRead(A8);
   elbowAdc=raw;
   if (!elbowReady) {
-    if (now<1000 || abs(raw-elbowCenter)>pickupBuffer) { timing=false; return; }
+      if (now<1000 || abs(raw-elbowCenter)>pickupBuffer) { timing=false; return; }
     if (!timing) { timing=true; since=now; }
     if (now-since>=500) elbowReady=true;
     return;
   }
-  constexpr int sweepMin=459, sweepMax=991; // Measured A8 travel.
+  constexpr int sweepMin=600, sweepMax=1000;
+  static int reachMin=elbowPitchMin, reachMax=elbowPitchMax;
+  static bool reachChecked=false;
+  if (!reachChecked) {
+    while (reachMin<=reachMax && blocked(39,reachMin)) ++reachMin;
+    while (reachMax>=reachMin && blocked(39,reachMax)) --reachMax;
+    reachChecked=true;
+  }
+  if (reachMin>reachMax) return;
   history[index]=constrain(raw,sweepMin,sweepMax);
   index=(index+1)%5;
   int sorted[5];
@@ -243,19 +251,17 @@ void updateElbow(unsigned long now, bool enabled) {
     sorted[j]=history[i];
   }
   filtered+=.25f*(sorted[2]-filtered);
-  raw=lroundf(filtered);
-  if (abs(raw-elbowCenter)<=elbowBuffer) raw=elbowCenter;
+  raw=constrain(lroundf(filtered),sweepMin,sweepMax);
   if (abs(raw-accepted)>=4 || raw==sweepMin || raw==elbowCenter || raw==sweepMax) {
     accepted=raw;
-    const int low=elbowCenter-elbowBuffer, high=elbowCenter+elbowBuffer;
-        elbowDegrees=raw<low ? map(raw,sweepMin,low,elbowPitchMax,elbowPitchCenter)
-          : raw>high ? map(raw,high,sweepMax,elbowPitchCenter,elbowPitchMin) : elbowPitchCenter;
-    target=pitchPulse(elbowDegrees);
+    int goal=map(raw,sweepMin,sweepMax,reachMax,reachMin);
+    if (!blocked(39,goal)) { elbowDegrees=goal; target=pitchPulse(goal); }
   }
   float error=target-pos;
   float n=fmaxf(1,ceilf((sqrtf(1+8*fabsf(error)/deltaStep)-1)/2));
   float desired=copysignf(fabsf(error)/n+deltaStep*(n-1)/2,error);
   velocity+=constrain(desired-velocity,-deltaStep,deltaStep);
+  velocity=constrain(velocity,-3.f,3.f); // D39: <=150 us/sec (~20 deg/sec) at 20 ms/tick.
   pos=constrain(pos+velocity,pitchPulse(elbowPitchMin),pitchPulse(elbowPitchMax));
   outputPWM(elbowPitch,39,elbowDegrees,lroundf(pos));
 }
