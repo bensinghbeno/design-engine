@@ -83,8 +83,8 @@ int rightGripperNeutral=NEUTRAL_D40;
 Servo gripper;
 constexpr byte gripperSwitchPin=8;
 int gripperNeutral=NEUTRAL_D38;
-int gripperTarget() { return digitalRead(gripperSwitchPin)==LOW ? 115 : gripperNeutral; }
-int rightGripperTarget() { return digitalRead(gripperSwitchPin)==LOW ? 65 : rightGripperNeutral; }
+int gripperTarget() { return digitalRead(gripperSwitchPin)==LOW ? 114 : gripperNeutral; }
+int rightGripperTarget() { return digitalRead(gripperSwitchPin)==LOW ? 68 : rightGripperNeutral; }
 Servo wristPitch;   // D43, positional servo
 constexpr byte wristPitchPin=43;
 constexpr int shoulderRollMin=50, shoulderRollMax=100; // D35
@@ -335,8 +335,8 @@ void request() {
     if (pin==39 && deg>=elbowPitchMin && deg<=elbowPitchMax) s=&elbowPitch;
     if (pin==36 && deg>=10 && deg<=260) s=&elbowRoll;
     if (pin==wristPitchPin && deg<=180) s=&wristPitch;
-    if (pin==gripperPin && deg>=115 && deg<=180) s=&gripper;
-    if (pin==rightGripperPin && deg<=65) s=&rightGripper;
+    if (pin==gripperPin && deg<=180) s=&gripper;
+    if (pin==rightGripperPin && deg<=180) s=&rightGripper;
     if (!s) return;
     if (blocked(pin,deg)) return;
     if (pin==39 || pin==36) { lo=500; hi=2500; scale=270; }

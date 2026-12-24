@@ -526,6 +526,8 @@ def run_gui(args, wifi, control):
         cancel_restore()
         if failed or job is not None: return
         _, default, low, high = AXES[key]
+        if not args.slave and key in ('D38', 'D40'):
+            low, high = 0, 180  # Live row preview only; saved motion presets retain their bounds.
         if delta is None:
             try:
                 angle = int(entries[key].get())
@@ -601,7 +603,8 @@ def run_gui(args, wifi, control):
         else:
             card = cards[JOINTS[row-1][0]]
         controls = tk.Frame(card,bg='#16283a'); controls.pack(side='top' if key=='RS00' else 'bottom',pady=3)
-        tk.Label(card,text=f'{key}   ·   {low}…{high}°' + (' · presets only' if args.slave else ' · absolute CAN' if key=='RS00' else ''),bg='#16283a',fg='#c3d4de').pack(side='bottom')
+        limits = f'preview 0…180° · save {low}…{high}°' if key in ('D38','D40') and not args.slave else f'{low}…{high}°'
+        tk.Label(card,text=f'{key}   ·   {limits}' + (' · presets only' if args.slave else ' · absolute CAN' if key=='RS00' else ''),bg='#16283a',fg='#c3d4de').pack(side='bottom')
         values[key] = tk.IntVar(value=saved[key])
         entries[key] = tk.StringVar(value=str(saved[key]))
         band_entries[key] = tk.StringVar(value=saved_bands[key])
