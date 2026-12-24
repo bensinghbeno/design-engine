@@ -89,7 +89,7 @@ Servo wristPitch;   // D43, positional servo
 constexpr byte wristPitchPin=43;
 constexpr int shoulderRollMin=50, shoulderRollMax=100; // D35
 constexpr int elbowPitchMin=59, elbowPitchMax=161; // D39, 270-degree scale
-constexpr int elbowYawMin=0, elbowYawMax=60; // D41
+constexpr int elbowYawMin=0, elbowYawMax=180; // D41 standard servo command range
 constexpr int neutralBuffer=20; // Inclusive ADC counts either side of each pot center.
 constexpr int yawSweepMin=248, yawSweepMax=616, yawBuffer=neutralBuffer;
 constexpr int wristAdcMin=180, wristAdcMax=780;
