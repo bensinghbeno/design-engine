@@ -67,6 +67,13 @@ class SessionTests(unittest.TestCase):
     def test_loss_before_ready(self):
         self.assertEqual(self.drive([c.PULSE, b'']), (0, 0))
 
+    def test_recovery_frames_gate_sender(self):
+        with patch.object(c, 'confirm') as confirm:
+            self.assertEqual(self.drive([b'MACHI/1 ISOLATE\n', c.READY]), (0, 0))
+            confirm.assert_not_called()
+            self.assertEqual(self.drive([c.RESTORE[:5], c.RESTORE[5:], c.READY, b'']), (1, 1))
+            confirm.assert_called_once_with(c.RESTORE)
+
     def test_no_escalation_for_frozen_motor(self):
         child = Mock(pid=123)
         child.poll.return_value = None
@@ -127,9 +134,44 @@ class SessionTests(unittest.TestCase):
              patch.object(c.sp, 'Popen', return_value=child) as launch:
             self.assertEqual(c.remote(), 1)
             self.assertIn('/snap/bin', launch.call_args.kwargs['env']['PATH'].split(':'))
-            with self.assertRaisesRegex(RuntimeError, 'Safe stop not independently verified'):
+            with patch.object(c, 'recovery_check'), patch.object(c.os, 'write'), patch.object(c.os, 'read', return_value=b''), self.assertRaisesRegex(RuntimeError, 'not acknowledged'):
                 c.remote()
             launch.assert_called_once()
+
+    def test_locked_recovery_order_and_rollover(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(c, 'LATCH', Path(d) / 'marker'):
+            c.LATCH.touch()
+            old = c.LATCH.stat()
+            events = []
+            with patch.object(c, 'request', side_effect=lambda frame, _: events.append(frame)), \
+                 patch.object(c, 'recovery_check', side_effect=lambda: events.append('check')):
+                c.recover()
+            self.assertEqual(events, ['check', c.RESTORE, 'check'])
+            self.assertFalse(c.os.path.samestat(old, c.LATCH.stat()))
+
+    def test_changed_marker_and_failed_probe_do_not_launch(self):
+        for replace in (False, True):
+            with tempfile.TemporaryDirectory() as d, patch.object(c, 'STATE', Path(d)), \
+                 patch.object(c, 'LATCH', Path(d) / 'marker'), patch.object(c, 'request') as prompt, \
+                 patch.object(c.sp, 'Popen') as launch, patch.object(c, 'preflight') as legacy:
+                c.LATCH.write_text('old')
+                def check():
+                    if not replace:
+                        raise RuntimeError('busy')
+                    c.LATCH.unlink()
+                    c.LATCH.write_text('new')
+                with patch.object(c, 'recovery_check', side_effect=check), self.assertRaises(RuntimeError):
+                    c.remote()
+                self.assertEqual(c.LATCH.read_text(), 'new' if replace else 'old')
+                self.assertEqual(prompt.call_count, 1 if replace else 0)
+                launch.assert_not_called()
+                legacy.assert_not_called()
+
+    def test_noninteractive_or_eof_cannot_authorize(self):
+        for tty in (False, True):
+            with patch.object(c.os, 'isatty', return_value=tty), patch.object(c.termios, 'tcflush'), \
+                 patch.object(c.os, 'read', return_value=b''), self.assertRaises(RuntimeError):
+                c.confirm(c.RESTORE)
 
     def test_pid_reuse_does_not_signal(self):
         with patch.object(Path, 'iterdir', return_value=[Path('/proc/123')]), \

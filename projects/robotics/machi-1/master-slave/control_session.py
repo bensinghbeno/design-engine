@@ -11,6 +11,9 @@ import signal
 import socket
 import subprocess as sp
 import sys
+import stat
+import tempfile
+import termios
 import time
 
 HERE = Path(__file__).resolve().parent
@@ -23,6 +26,60 @@ READY = b'MACHI/1 READY\n'
 PULSE = b'MACHI/1 ALIVE\n'
 STATE = Path.home() / '.local/state/machi-1'
 LATCH = STATE / 'verify-power-isolated'
+RESTORE = b'MACHI/1 RESTORE\n'
+
+
+def recovery_check():
+    from recovery_probe import verify
+    try:
+        verify()
+    except PermissionError:
+        # Never elevate the controller or execute privileged checkout code.
+        if sp.run(['/usr/bin/sudo', '-n', '--', '/usr/bin/python3', '-I',
+                   '/usr/local/libexec/machi-recovery-probe.py'], stdin=sp.DEVNULL,
+                  stdout=sys.stderr).returncode:
+            raise RuntimeError('Cannot verify all robot processes and port holders')
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(('0.0.0.0', 45715))
+
+
+def request(frame, expected):
+    os.write(1, frame)
+    while True:
+        answer = os.read(0, 1)
+        if answer != b'.':  # heartbeat bytes queued before the prompt
+            break
+    if answer != expected:
+        raise RuntimeError('Recovery not acknowledged; refusing startup')
+
+
+def recover():
+    # Called only under robot flock. Pin the original inode throughout recovery.
+    with os.fdopen(os.open(LATCH, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as old:
+        original = os.fstat(old.fileno())
+        if not stat.S_ISREG(original.st_mode):
+            raise RuntimeError('Unexpected recovery marker type')
+        recovery_check()
+        request(RESTORE, b'A')
+        recovery_check()
+        with tempfile.NamedTemporaryFile(dir=LATCH.parent, delete=False) as fresh:
+            pass
+        try:
+            current = LATCH.lstat()
+            if not os.path.samestat(original, current) or current.st_ctime_ns != original.st_ctime_ns:
+                raise RuntimeError('Recovery marker changed; refusing startup')
+            os.replace(fresh.name, LATCH)  # no unlatched window, even on crash
+        finally:
+            Path(fresh.name).unlink(missing_ok=True)
+
+
+def confirm(frame):
+    if not os.isatty(0):
+        raise RuntimeError('Restart recovery requires an interactive master terminal')
+    termios.tcflush(0, termios.TCIFLUSH)
+    print('When power is restored and the area is clear, press Enter to arm (Ctrl+C to cancel).', file=sys.stderr, flush=True)
+    if os.read(0, 256) != b'\n':
+        raise RuntimeError('Acknowledgement not received; refusing startup')
 
 
 @contextlib.contextmanager
@@ -192,10 +249,14 @@ def parent_watch():
 
 def remote():
     with lock('robot') as fd:
-        preflight(True)
-        if LATCH.exists():
-            raise RuntimeError(f'Safe stop not independently verified. Secure and isolate all actuator power; verify no controllers remain before manually removing {LATCH}.')
-        LATCH.touch(exist_ok=False)
+        if os.path.lexists(LATCH):
+            recover()
+        else:
+            preflight(True)
+            if LATCH.exists():  # legacy controller interrupted during preflight
+                recover()
+            else:
+                LATCH.touch(exist_ok=False)
         protocol = os.dup(1)
         try:
             env = dict(os.environ, MACHI_READY_FD=str(protocol), PATH=os.environ.get('PATH', '') + ':/snap/bin')
@@ -229,6 +290,7 @@ def supervise(ssh, lockfd):
     started = time.monotonic()
     last_reply = started
     pulse = 0
+    phase = 'initial'
     try:
         while ssh.poll() is None:
             now = time.monotonic()
@@ -253,12 +315,19 @@ def supervise(ssh, lockfd):
                     line, data = data.split(b'\n', 1)
                     if line + b'\n' == PULSE:
                         last_reply = now
+                    elif line + b'\n' == RESTORE and phase == 'initial' and sender is None:
+                        if data:
+                            raise RuntimeError('Premature recovery frame')
+                        confirm(line + b'\n')
+                        os.write(ssh.stdin.fileno(), b'A')
+                        phase = 'armed'
+                        started = last_reply = time.monotonic()
                     elif line + b'\n' == READY and sender is None:
                         sender = sp.Popen([sys.executable, '-u', str(UNO), '--uno-port', ACM, '--host', HOST],
                                           stdin=sp.DEVNULL, start_new_session=True, pass_fds=(lockfd,), preexec_fn=parent_watch())
                     else:
                         raise RuntimeError('Unexpected SSH control output; refusing startup')
-                if not any(frame.startswith(data) for frame in (READY, PULSE)):
+                if not any(frame.startswith(data) for frame in (READY, PULSE, RESTORE)):
                     raise RuntimeError('Unexpected SSH control output; refusing startup')
         raise RuntimeError('Remote session ended')
     finally:

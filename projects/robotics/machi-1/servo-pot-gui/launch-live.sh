@@ -54,6 +54,17 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
+cli=${ARDUINO_CLI:-arduino-cli}
+if ! command -v "$cli" >/dev/null && [[ -z ${ARDUINO_CLI:-} ]]; then
+    for bundled in "$HOME"/tools/arduino-ide_*/resources/app/lib/backend/resources/arduino-cli; do
+        [[ ! -x $bundled ]] || cli=$bundled
+    done
+fi
+command -v "$cli" >/dev/null || { echo 'Arduino CLI not found; set ARDUINO_CLI to its executable.' >&2; exit 1; }
+[[ -c $uno ]] || { echo "Uno serial device not found: $uno" >&2; exit 1; }
+if fuser "$uno"; then echo "Uno port busy: $uno" >&2; exit 1; fi
+echo "Flashing and verifying local Uno pot firmware on $uno before starting telemetry…"
+"$cli" compile --fqbn arduino:avr:uno --upload --verify --port "$uno" ../master-slave/uno-master
 python3 -u uno_udp.py --uno-port "$uno" --host "$host" --udp-port 45715 9>&- & reader=$!
 mkdir -p logs
 trace=$(mktemp "logs/gui-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX.log")
