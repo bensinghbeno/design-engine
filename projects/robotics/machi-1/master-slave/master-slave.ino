@@ -99,6 +99,7 @@ constexpr int shoulderRollCenter=NEUTRAL_D35;
 constexpr int elbowPitchCenter=NEUTRAL_D39;
 constexpr int elbowYawCenter=NEUTRAL_D41;
 constexpr int wristStartDegrees=NEUTRAL_D43;
+int wristSample=-1, wristGoal=-1;
 
 void updateWristPitch(unsigned long now, bool enabled) {
   static int angle=wristStartDegrees;
@@ -108,6 +109,7 @@ void updateWristPitch(unsigned long now, bool enabled) {
   analogRead(A5);
   constexpr int wristPickupBuffer=40;
   int raw=analogRead(A5), low=wristPotCenter-wristPickupBuffer, high=wristPotCenter+wristPickupBuffer;
+  wristSample=raw;
   if (!ready) {
     if (raw<low || raw>high) { timing=false; return; }
     if (!timing) { timing=true; since=now; }
@@ -118,6 +120,7 @@ void updateWristPitch(unsigned long now, bool enabled) {
   int target=raw<=wristPotCenter ? map(raw,wristAdcMin,wristPotCenter,0,90)
                                 : map(raw,wristPotCenter,wristAdcMax,90,180);
   angle+=constrain(target-angle,-1,1);
+  wristGoal=target;
   outputPWM(wristPitch,wristPitchPin,target,servoPulse(angle));
 }
 
@@ -390,7 +393,9 @@ void request() {
     Serial.print(F(" A12 ")); Serial.print(yawAdc); Serial.print(' '); Serial.print(int(yawReady));
     Serial.print(' '); Serial.print(yawDegrees);
     Serial.print(F(" A1 ")); Serial.print(rollAdc); Serial.print(' '); Serial.print(int(rollPicked));
-    Serial.print(' '); Serial.print(rollTarget); Serial.print(' '); Serial.println(rollCommand);
+    Serial.print(' '); Serial.print(rollTarget); Serial.print(' '); Serial.print(rollCommand);
+    Serial.print(F(" A5 ")); Serial.print(wristSample); Serial.print(' '); Serial.print(wristGoal);
+    Serial.print(' '); Serial.println(wristPitch.attached() ? wristPitch.readMicroseconds() : -1);
   }
 }
 

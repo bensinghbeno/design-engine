@@ -49,15 +49,17 @@ def servo_loop(port, stop, errors, centers, selected=None, neutral=ROLL_NEUTRAL_
     target = neutral
     next_report = 0.0
     last_elbow_state = None
+    last_wrist = None
     try:
         while not stop.is_set():
             start = time.monotonic()
             tag = secrets.token_hex(4).encode()
             port.write(b'R' + tag + b' ' + str(target).encode() + b'\n')
-            line = port.read_until(b'\n', 112)
+            line = port.read_until(b'\n', 144)
             fields = line.split()
-            if (not line.endswith(b'\n') or len(fields) not in (12,17) or fields[:2] != [b'A4', tag]
-                    or (len(fields)==17 and (fields[12]!=b'A1' or fields[14] not in (b'0',b'1')))
+            if (not line.endswith(b'\n') or len(fields) not in (12,17,21) or fields[:2] != [b'A4', tag]
+                    or (len(fields)==21 and fields[17]!=b'A5')
+                    or (len(fields)>=17 and (fields[12]!=b'A1' or fields[14] not in (b'0',b'1')))
                     or fields[8] != b'A12' or fields[10] not in (b'0', b'1')
                     or fields[3] != b'A8' or fields[5] not in (b'0', b'1')
                     or not fields[2].isdigit() or int(fields[2]) > 1023):
@@ -66,6 +68,11 @@ def servo_loop(port, stop, errors, centers, selected=None, neutral=ROLL_NEUTRAL_
             elbow_adc, elbow_ready, elbow_deg, elbow_us = map(int, fields[4:8])
             yaw_adc, yaw_ready, yaw_deg = map(int, fields[9:12])
             elbow_state = 'tracking' if elbow_ready else waiting('A8')
+            if len(fields)==21 and (selected is None or 'A5' in selected):
+                wrist = tuple(map(int, fields[18:21]))
+                if wrist != last_wrist or start >= next_report:
+                    print(f'WRIST PITCH D43 t={start:.3f} A5={wrist[0]} target_deg={wrist[1]} commanded_us={wrist[2]}', flush=True)
+                    last_wrist = wrist
             center = centers['A4']
             was_ready = ready
             sent_target = target
@@ -86,8 +93,8 @@ def servo_loop(port, stop, errors, centers, selected=None, neutral=ROLL_NEUTRAL_
                     print(f'ELBOW YAW D41 A12={yaw_adc} pickup={yaw_state} target_deg={yaw_deg}', flush=True)
                 next_report = start + .5
                 if selected is None or 'A1' in selected:
-                    if len(fields)==17:
-                        raw, picked, goal, cmd = map(int, fields[13:])
+                    if len(fields)>=17:
+                        raw, picked, goal, cmd = map(int, fields[13:17])
                         print(f'ELBOW ROLL D36 A1={raw} pickup={"tracking" if picked else waiting("A1")} target_deg={goal} commanded_deg={cmd}', flush=True)
                     else:
                         print('ELBOW ROLL D36: runtime telemetry unavailable on installed firmware', flush=True)
