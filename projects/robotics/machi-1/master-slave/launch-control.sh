@@ -1,6 +1,10 @@
 #!/bin/bash
 set -eu
 cd -- "$(dirname -- "$0")"
+case "$#:${1:-}" in
+    0:|1:--confirm-area-clear) ;;
+    *) echo "Usage: $0 [--confirm-area-clear]" >&2; exit 2;;
+esac
 # Send the setup as a command, leaving the terminal available for sudo.
 setup=$(cat <<'REMOTE'
 set -eu
@@ -23,4 +27,4 @@ REMOTE
 )
 printf -v quoted '%q' "$setup"
 ssh -o StrictHostKeyChecking=yes -t anafi@192.168.0.113 "sudo -- /bin/bash -c $quoted"
-exec python3 "$PWD/master.py" --control
+exec python3 "$PWD/master.py" --control "$@"

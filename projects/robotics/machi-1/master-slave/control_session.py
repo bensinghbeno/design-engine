@@ -284,7 +284,7 @@ def remote():
             stop(child, motor=True)
 
 
-def supervise(ssh, lockfd):
+def supervise(ssh, lockfd, area_clear=False):
     sender = None
     data = b''
     started = time.monotonic()
@@ -318,7 +318,8 @@ def supervise(ssh, lockfd):
                     elif line + b'\n' == RESTORE and phase == 'initial' and sender is None:
                         if data:
                             raise RuntimeError('Premature recovery frame')
-                        confirm(line + b'\n')
+                        if not area_clear:
+                            confirm(line + b'\n')
                         os.write(ssh.stdin.fileno(), b'A')
                         phase = 'armed'
                         started = last_reply = time.monotonic()
@@ -351,7 +352,11 @@ def signals():
 
 
 def local_main(args):
-    argparse.ArgumentParser(description=__doc__).parse_args(args)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument('--confirm-area-clear', action='store_true', help='Authorize arming for this launch without a second Enter prompt')
+    options = parser.parse_args(args)
+    if options.confirm_area_clear and not os.isatty(0):
+        parser.error('--confirm-area-clear requires an interactive operator terminal')
     signals()
     try:
         runtime = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'))
@@ -361,11 +366,13 @@ def local_main(args):
             except BlockingIOError:
                 raise RuntimeError('Live GUI launcher active; close it before starting control.')
             preflight(False)
+            if sp.run(['bash', str(HERE / 'flash-uno.sh'), ACM]).returncode:
+                raise RuntimeError('Local Uno flash failed; robot controller not started.')
             ssh = sp.Popen(['ssh', '-T', '-oBatchMode=yes', '-oStrictHostKeyChecking=yes', '-oConnectTimeout=10',
                             '-oServerAliveInterval=3', '-oServerAliveCountMax=2', SSH, 'exec python3 -u ' + REMOTE],
                            stdin=sp.PIPE, stdout=sp.PIPE, start_new_session=True)
             os.set_blocking(ssh.stdin.fileno(), False)
-            return supervise(ssh, fd)
+            return supervise(ssh, fd, options.confirm_area_clear)
     except KeyboardInterrupt:
         return 130
     except (OSError, RuntimeError) as exc:
