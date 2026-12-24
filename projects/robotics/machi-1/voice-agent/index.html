@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ta" translate="no"><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1"><title>மச்சி · Machi</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at top,#24485a,#09151f 72%);color:#ecfffb;font:18px system-ui;text-align:center}main{padding:20px;width:min(100%,620px)}small{letter-spacing:.3em;color:#8fe3ca}svg{display:block;margin:auto;width:min(85vw,54vh,420px);filter:drop-shadow(0 15px 24px #001017)}.eye{transform-box:fill-box;transform-origin:center;animation:blink 4.3s infinite}@keyframes blink{0%,44%,49%,100%{transform:scaleY(1)}47%{transform:scaleY(.08)}}h1{font-size:clamp(19px,4vw,32px)}button{background:#9af2d4;border:0;border-radius:32px;padding:14px 28px;font:600 18px system-ui;color:#103532;cursor:pointer}#status{min-height:1.5em;color:#ffd4a8}@media(prefers-reduced-motion:reduce){.eye{animation:none}}
+</style><main><small>MACHI / VOICE AGENT</small>
+<svg viewBox="0 0 320 245" role="img" aria-label="சிரிக்கும் மச்சி"><path d="M160 54V28" stroke="#7edbc8" stroke-width="8"/><circle cx="160" cy="23" r="11" fill="#ffcb88"/><rect x="14" y="94" width="292" height="76" rx="27" fill="#569991"/><rect x="28" y="47" width="264" height="169" rx="68" fill="#a9dfd5"/><rect x="42" y="61" width="236" height="139" rx="52" fill="#102c37"/><g fill="#abffe5"><ellipse class="eye" cx="107" cy="119" rx="15" ry="20"/><ellipse class="eye" cx="213" cy="119" rx="15" ry="20"/></g><g id="brows" fill="none" stroke="#83d9ca" stroke-width="5" stroke-linecap="round"><path d="M90 91q14-9 29-5m81 0q15-4 29 5"/></g><g fill="#efab98"><ellipse cx="84" cy="151" rx="12" ry="4"/><ellipse cx="236" cy="151" rx="12" ry="4"/></g><path id="mouth" fill="#86f2d0"/></svg>
+<h1>வணக்கம்! என் பெயர் மச்சி. என்னோட ஒரு விளையாட்டு விளையாடலாமா?</h1><button id="play">▶ பேசு</button><div id="status" role="status"></div></main>
+<script>
+const $=id=>document.getElementById(id);
+function pose(v){let w=23-6*v;$('mouth').setAttribute('d',`M${160-w} 158 Q160 ${171-18*v} ${160+w} 158 Q160 ${180+30*v} ${160-w} 158`);$('brows').setAttribute('transform',`translate(0 ${-7*v})`)}pose(0);
+async function speak(){
+	const button=$('play'); if(button.disabled)return;
+	button.disabled=true; $('status').textContent='';
+	try {
+		const r=await fetch('/play',{method:'POST'}); if(r.status===503){button.disabled=false;$('status').textContent='PC audio unavailable. Check the greeting recording and audio output.';return} if(!r.ok)throw Error();
+		const {levels,step_ms}=await r.json(), start=performance.now();
+		function animate(){
+			const i=Math.floor((performance.now()-start)/step_ms);
+			if(i<levels.length){pose(levels[i]);requestAnimationFrame(animate)}
+			else {pose(0);button.disabled=false;button.textContent='↻ மீண்டும் பேசு'}
+		}
+		animate();
+	} catch {button.disabled=false;$('status').textContent='ஒலியை இயக்க முடியவில்லை. மீண்டும் முயலவும்.'}
+}
+window.addEventListener('load', speak, {once:true});
+document.addEventListener('click', e=>{
+	if (!e.target.closest('button') && !document.fullscreenElement)
+		document.documentElement.requestFullscreen({navigationUI:'hide'}).catch(console.warn);
+});
+$('play').onclick=async()=>{
+	if(!document.fullscreenElement){
+		try{await document.documentElement.requestFullscreen({navigationUI:'hide'})}
+		catch{$('status').textContent='Chrome could not enter fullscreen. Tap again to retry.';return}
+	}
+	speak();
+};
+</script></html>
