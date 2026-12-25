@@ -210,9 +210,17 @@ void updateYaw(unsigned long now, bool enabled) {
     yawReady=true;
   }
   int raw=constrain(yawAdc,yawSweepMin,yawSweepMax);
-  yawDegrees=raw<low ? map(raw,yawSweepMin,low,elbowYawMax,elbowYawCenter)
+  int direct=raw<low ? map(raw,yawSweepMin,low,elbowYawMax,elbowYawCenter)
            : raw>high ? map(raw,high,yawSweepMax,elbowYawCenter,elbowYawMin) : elbowYawCenter;
-  commandedDeg+=constrain(yawDegrees-commandedDeg,-1,1); // At most one degree per tick.
+  // Pot control only: reduce both travel and the original 1 degree/20 ms slew.
+  constexpr int yawReduction=2;
+  yawDegrees=elbowYawCenter+(direct-elbowYawCenter)/yawReduction;
+  if (blocked(41,yawDegrees)) return;
+  static unsigned long lastStep=0;
+  if (commandedDeg!=yawDegrees && now-lastStep>=20UL*yawReduction) {
+    commandedDeg+=constrain(yawDegrees-commandedDeg,-1,1);
+    lastStep=now;
+  }
   outputPWM(elbowYaw,41,yawDegrees,servoPulse(commandedDeg));
 }
 
@@ -261,7 +269,7 @@ void updateElbow(unsigned long now, bool enabled) {
   float n=fmaxf(1,ceilf((sqrtf(1+8*fabsf(error)/deltaStep)-1)/2));
   float desired=copysignf(fabsf(error)/n+deltaStep*(n-1)/2,error);
   velocity+=constrain(desired-velocity,-deltaStep,deltaStep);
-  velocity=constrain(velocity,-3.f,3.f); // D39: <=150 us/sec (~20 deg/sec) at 20 ms/tick.
+  velocity=constrain(velocity,-6.f,6.f); // D39: <=300 us/sec (~40 deg/sec) at 20 ms/tick.
   pos=constrain(pos+velocity,pitchPulse(elbowPitchMin),pitchPulse(elbowPitchMax));
   outputPWM(elbowPitch,39,elbowDegrees,lroundf(pos));
 }
