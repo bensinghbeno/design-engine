@@ -306,8 +306,13 @@ def main():
             if 'A5' in selected:
                 command += b'G'
         mega.write(command + b'\n')
-        if mega.read_until(b'\n', 32).rstrip(b'\r\n') != command:
-            raise RuntimeError('Calibration not acknowledged; flash the updated master-slave sketch')
+        reply = mega.read_until(b'\n', 32)
+        if reply.rstrip(b'\r\n') != command:
+            switch = 'unknown'
+            if isinstance(mega, UdpInputs) and mega.frame:
+                switch = 'LOW (pressed; startup blocked)' if mega.frame[-2:-1] == b'0' else 'HIGH (released)'
+            raise RuntimeError(f'Calibration not acknowledged: sent={command!r}, reply={reply!r}, '
+                               f'last Uno D2={switch}')
         view = PortView(mega, threading.Lock(), stop)
         worker = threading.Thread(target=servo_loop, args=(view, stop, errors, centers, selected, servos['D35']))
         worker.start()
